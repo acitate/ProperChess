@@ -1,8 +1,15 @@
 import { PROTOCOL_VERSION } from '../shared/protocol';
 import type { GuestMessage, HostMessage, RejectReason } from '../shared/protocol';
+import type { ClipId } from '../shared/clips';
+import type { ViewUpdate } from '../shared/events';
 import type { PlayerView, ViewMove } from '../shared/view';
 import { randomToken } from './ids';
 import type { Transport, TransportStatus } from './transport';
+
+/** An update as the guest receives it; `seq` is echoed in cutsceneDone. */
+export interface GuestUpdate extends ViewUpdate {
+  seq: number;
+}
 
 /** Connection states the guest screen shows. `full` and `outdated` are final. */
 export type GuestStatus = TransportStatus | 'full' | 'outdated';
@@ -16,8 +23,8 @@ type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K>
 export class GuestSession {
   private view: PlayerView | null = null;
   private lastSeq = 0;
-  private readonly viewListeners = new Set<(view: PlayerView) => void>();
-  private readonly rejectListeners = new Set<(reason: RejectReason, clip?: string) => void>();
+  private readonly updateListeners = new Set<(u: GuestUpdate) => void>();
+  private readonly rejectListeners = new Set<(reason: RejectReason, clip?: ClipId) => void>();
   private readonly statusListeners = new Set<(s: GuestStatus) => void>();
   private finished = false;
 
@@ -41,13 +48,18 @@ export class GuestSession {
     return this.view;
   }
 
-  onView(cb: (view: PlayerView) => void): () => void {
-    this.viewListeners.add(cb);
-    if (this.view) cb(this.view);
-    return () => this.viewListeners.delete(cb);
+  /** Every new view, with its cutscene or clips. Called at once with the current view, if any. */
+  onUpdate(cb: (u: GuestUpdate) => void): () => void {
+    this.updateListeners.add(cb);
+    if (this.view) cb({ view: this.view, seq: this.lastSeq });
+    return () => this.updateListeners.delete(cb);
   }
 
-  onReject(cb: (reason: RejectReason, clip?: string) => void): () => void {
+  onView(cb: (view: PlayerView) => void): () => void {
+    return this.onUpdate((u) => cb(u.view));
+  }
+
+  onReject(cb: (reason: RejectReason, clip?: ClipId) => void): () => void {
     this.rejectListeners.add(cb);
     return () => this.rejectListeners.delete(cb);
   }
@@ -65,20 +77,31 @@ export class GuestSession {
     this.send({ type: 'resign' });
   }
 
+  /** Tell the host the cutscene of update `seq` has finished here. */
+  cutsceneDone(seq: number): void {
+    this.send({ type: 'cutsceneDone', seq });
+  }
+
   private handle(msg: HostMessage): void {
     if (typeof msg !== 'object' || msg === null) return;
     if (msg.type !== 'snapshot' && msg.seq <= this.lastSeq) return;
     this.lastSeq = msg.seq;
     switch (msg.type) {
       case 'snapshot':
-      case 'update':
-        this.setView(msg.view);
+        this.setView({ view: msg.view, seq: msg.seq });
         return;
+      case 'update': {
+        const u: GuestUpdate = { view: msg.view, seq: msg.seq };
+        if (msg.cutscene) u.cutscene = msg.cutscene;
+        if (msg.clips) u.clips = msg.clips;
+        this.setView(u);
+        return;
+      }
       case 'reject':
         if (msg.reason === 'version') return this.finish('outdated');
         for (const cb of this.rejectListeners) cb(msg.reason, msg.clip);
         // Re-show the last accepted view so a dropped piece snaps back.
-        if (this.view) this.setView(this.view);
+        if (this.view) this.setView({ view: this.view, seq: msg.seq });
         return;
       case 'full':
         return this.finish('full');
@@ -96,9 +119,9 @@ export class GuestSession {
     for (const cb of this.statusListeners) cb(s);
   }
 
-  private setView(view: PlayerView): void {
-    this.view = view;
-    for (const cb of this.viewListeners) cb(view);
+  private setView(u: GuestUpdate): void {
+    this.view = u.view;
+    for (const cb of this.updateListeners) cb(u);
   }
 
   private send(msg: DistributiveOmit<GuestMessage, 'v'>): void {

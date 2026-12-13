@@ -1,3 +1,5 @@
+import type { ClipId } from './clips';
+import type { CutsceneDescriptor } from './events';
 import type { PromotionType } from './types';
 import { isSquare } from './types';
 import type { PlayerView, ViewMove } from './view';
@@ -5,17 +7,33 @@ import type { PlayerView, ViewMove } from './view';
 /** Bumped whenever host and guest builds stop understanding each other. */
 export const PROTOCOL_VERSION = 1;
 
-export type RejectReason = 'version' | 'illegal' | 'not-your-turn' | 'game-over' | 'bad-message';
+export type RejectReason =
+  | 'version'
+  | 'illegal'
+  | 'not-your-turn'
+  | 'game-over'
+  | 'bad-message'
+  /** A cutscene is still playing. */
+  | 'busy';
 
 export type GuestMessage =
   | { type: 'hello'; v: number; guest: string }
   | ({ type: 'move'; v: number } & ViewMove)
-  | { type: 'resign'; v: number };
+  | { type: 'resign'; v: number }
+  /** The guest finished the cutscene of the update with this seq. */
+  | { type: 'cutsceneDone'; v: number; seq: number };
 
 export type HostMessage =
   | { type: 'snapshot'; v: number; seq: number; view: PlayerView }
-  | { type: 'update'; v: number; seq: number; view: PlayerView }
-  | { type: 'reject'; v: number; seq: number; reason: RejectReason; clip?: string }
+  | {
+      type: 'update';
+      v: number;
+      seq: number;
+      view: PlayerView;
+      cutscene?: CutsceneDescriptor;
+      clips?: ClipId[];
+    }
+  | { type: 'reject'; v: number; seq: number; reason: RejectReason; clip?: ClipId }
   | { type: 'full'; v: number; seq: number };
 
 export type Message = GuestMessage | HostMessage;
@@ -44,6 +62,9 @@ export function parseGuestMessage(raw: unknown): GuestMessage | null {
       return { type: 'hello', v: m.v, guest: m.guest };
     case 'resign':
       return { type: 'resign', v: m.v };
+    case 'cutsceneDone':
+      if (typeof m.seq !== 'number' || !Number.isInteger(m.seq)) return null;
+      return { type: 'cutsceneDone', v: m.v, seq: m.seq };
     case 'move': {
       if (!isSquare(m.from) || !isSquare(m.to)) return null;
       const msg: GuestMessage = { type: 'move', v: m.v, from: m.from, to: m.to };

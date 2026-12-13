@@ -24,6 +24,7 @@ export function projectView(
     type: p.type,
     color: p.color,
     square: p.square,
+    inverted: s.inverted.includes(p.id),
   }));
 
   let legal: ViewMove[] = [];
@@ -54,6 +55,7 @@ export function projectView(
       b: { label: players.b.label, rating: players.b.rating },
     },
     result: s.result ? { winner: s.result.winner, reason: s.result.reason } : null,
+    craters: [...s.craters],
   };
 }
 

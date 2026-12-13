@@ -55,6 +55,8 @@ export interface GameState {
   inverted: PieceId[];
   mech: PieceId | null;
   originalQueen: PieceId | null;
+  /** Black's starting queen was captured (Queen Insurance needs this, not just its absence). */
+  originalQueenCaptured: boolean;
   sect: 'light' | 'dark' | null;
   craters: Square[];
   modifiers: Modifier[];
@@ -133,6 +135,7 @@ export function stateFromFen(fen: string, opts: StateOptions = {}): GameState {
     inverted: [],
     mech: null,
     originalQueen: origQueen,
+    originalQueenCaptured: false,
     sect: null,
     craters: [],
     modifiers: [],
@@ -186,7 +189,10 @@ export function removePiece(s: GameState, id: PieceId): void {
   delete s.disguises[id];
   s.inverted = s.inverted.filter((x) => x !== id);
   if (s.mech === id) s.mech = null;
-  if (s.originalQueen === id) s.originalQueen = null;
+  if (s.originalQueen === id) {
+    s.originalQueen = null;
+    s.originalQueenCaptured = true;
+  }
 }
 
 export function addPiece(s: GameState, type: PieceType, color: Color, square: Square): Piece {

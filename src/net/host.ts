@@ -1,10 +1,15 @@
+import { applyEvent, distinctEventsUsed, nextTargets, validInputs, availableEvents } from '../engine/events';
+import type { EventOptions } from '../engine/events';
 import { applyMove, resign, startGame } from '../engine/game';
 import { projectView } from '../engine/projection';
 import { createInitialState } from '../engine/state';
 import type { GameState } from '../engine/state';
 import { PROTOCOL_VERSION, parseGuestMessage } from '../shared/protocol';
 import type { GuestMessage, HostMessage, RejectReason } from '../shared/protocol';
-import type { Color } from '../shared/types';
+import type { ClipId } from '../shared/clips';
+import { sequenceFallbackMs } from '../shared/clips';
+import type { CutsceneDescriptor, EventId, ViewUpdate } from '../shared/events';
+import type { Color, Square } from '../shared/types';
 import type { PlayerInfo, PlayerView, ViewMove } from '../shared/view';
 import type { Transport } from './transport';
 
@@ -20,6 +25,18 @@ export interface HostOptions {
   onChange?: (state: GameState) => void;
   /** How long to wait before closing a refused connection, so the refusal arrives first. */
   refuseCloseMs?: number;
+}
+
+/**
+ * How long past the narration's fallback length the host waits for the
+ * guest to report the end of a cutscene before it stops waiting.
+ */
+const CUTSCENE_SLACK_MS = 15000;
+
+/** What one commit shows each player besides the new view. */
+interface CommitExtras {
+  clips?: ClipId[];
+  cutscene?: (viewer: Color) => CutsceneDescriptor;
 }
 
 /** A guest connection that has said hello and plays White. */
@@ -44,7 +61,9 @@ export class HostSession {
   private readonly now: () => number;
   private readonly onChange: (state: GameState) => void;
   private readonly refuseCloseMs: number;
-  private readonly listeners = new Set<(view: PlayerView) => void>();
+  private readonly listeners = new Set<(u: ViewUpdate) => void>();
+  /** The guest's cutscene the host waits for before accepting its moves. */
+  private awaiting: { seq: number; until: number } | null = null;
   private readonly guestListeners = new Set<(connected: boolean) => void>();
   readonly players: Record<Color, PlayerInfo>;
 
@@ -77,11 +96,16 @@ export class HostSession {
     return this.state;
   }
 
-  /** Subscribe to the host player's own view. Called immediately with the current one. */
-  onView(cb: (view: PlayerView) => void): () => void {
+  /** Subscribe to the host player's own updates. Called immediately with the current view. */
+  onUpdate(cb: (u: ViewUpdate) => void): () => void {
     this.listeners.add(cb);
-    cb(this.viewFor(HOST_COLOR));
+    cb({ view: this.viewFor(HOST_COLOR) });
     return () => this.listeners.delete(cb);
+  }
+
+  /** Subscribe to the host player's own view only. */
+  onView(cb: (view: PlayerView) => void): () => void {
+    return this.onUpdate((u) => cb(u.view));
   }
 
   viewFor(color: Color): PlayerView {
@@ -107,8 +131,51 @@ export class HostSession {
     if (this.state.turn !== HOST_COLOR || !this.started) return false;
     const out = applyMove(this.state, req, this.now());
     if (!out) return false;
-    this.commit(out.state);
+    this.commit(out.state, { clips: out.clips });
     return true;
+  }
+
+  // ---- events (the troller's panel) -------------------------------------
+
+  /** Events the troller may use right now. */
+  availableEvents(): EventId[] {
+    return this.started ? availableEvents(this.state) : [];
+  }
+
+  /** Squares the troller may pick next for an event. */
+  eventTargets(id: EventId, picked: readonly Square[], opts: EventOptions = {}): Square[] {
+    return this.started ? nextTargets(this.state, id, picked, opts) : [];
+  }
+
+  /** Whether the input picked so far is complete for this event. */
+  isCompleteInput(id: EventId, picked: readonly Square[], opts: EventOptions = {}): boolean {
+    return validInputs(this.state, id, opts).some(
+      (input) => input.length === picked.length && input.every((sq, i) => sq === picked[i]),
+    );
+  }
+
+  /** Distinct event types used so far (for the finale threshold). */
+  get eventsUsed(): number {
+    return distinctEventsUsed(this.state);
+  }
+
+  /** Use an event in place of Black's move. Returns false if it was refused. */
+  useEvent(id: EventId, input: readonly Square[], opts: EventOptions = {}): boolean {
+    if (this.state.turn !== HOST_COLOR || !this.started) return false;
+    const out = applyEvent(this.state, id, input, this.now(), opts);
+    if (!out) return false;
+    this.commit(out.state, { cutscene: out.cutscene });
+    return true;
+  }
+
+  /** Development only: replace the game with another state, e.g. a test position. */
+  loadState(state: GameState): void {
+    this.state = startGame(state, this.now());
+    this.started = true;
+    this.awaiting = null;
+    this.onChange(this.state);
+    this.notifyHost({});
+    if (this.guest?.open) this.send(this.guest.t, { type: 'snapshot', view: this.viewFor(GUEST_COLOR) });
   }
 
   resign(): boolean {
@@ -143,11 +210,13 @@ export class HostSession {
     }
     if (current && current.t !== t) current.t.close();
     this.guest = { t, id, open: true };
+    // A fresh connection has no cutscene to report.
+    this.awaiting = null;
     if (!this.started) {
       this.state = startGame(this.state, this.now());
       this.started = true;
       this.onChange(this.state);
-      this.notifyHost();
+      this.notifyHost({});
     }
     this.send(t, { type: 'snapshot', view: this.viewFor(GUEST_COLOR) });
     this.notifyGuestStatus();
@@ -155,14 +224,18 @@ export class HostSession {
 
   private handleGuestMessage(t: Transport, msg: Exclude<GuestMessage, { type: 'hello' }>): void {
     switch (msg.type) {
+      case 'cutsceneDone':
+        if (this.awaiting && msg.seq >= this.awaiting.seq) this.awaiting = null;
+        return;
       case 'move': {
         if (this.state.result) return this.reject(t, 'game-over');
         if (this.state.turn !== GUEST_COLOR || !this.started) return this.reject(t, 'not-your-turn');
+        if (this.awaiting && this.now() < this.awaiting.until) return this.reject(t, 'busy');
         const req: ViewMove = { from: msg.from, to: msg.to };
         if (msg.promotion) req.promotion = msg.promotion;
         const out = applyMove(this.state, req, this.now());
         if (!out) return this.reject(t, 'illegal');
-        this.commit(out.state);
+        this.commit(out.state, { clips: out.clips });
         return;
       }
       case 'resign': {
@@ -174,11 +247,19 @@ export class HostSession {
     }
   }
 
-  private commit(next: GameState): void {
+  private commit(next: GameState, extras: CommitExtras = {}): void {
     this.state = next;
     this.onChange(next);
-    this.notifyHost();
-    if (this.guest?.open) this.send(this.guest.t, { type: 'update', view: this.viewFor(GUEST_COLOR) });
+    this.notifyHost(extras);
+    if (!this.guest?.open) return;
+    const msg: DistributiveOmit<HostMessage, 'v' | 'seq'> = { type: 'update', view: this.viewFor(GUEST_COLOR) };
+    if (extras.clips?.length) msg.clips = extras.clips;
+    const cutscene = extras.cutscene?.(GUEST_COLOR);
+    if (cutscene) msg.cutscene = cutscene;
+    const seq = this.send(this.guest.t, msg);
+    if (cutscene) {
+      this.awaiting = { seq, until: this.now() + sequenceFallbackMs(cutscene.clips) + CUTSCENE_SLACK_MS };
+    }
   }
 
   private notifyGuestStatus(): void {
@@ -190,17 +271,22 @@ export class HostSession {
     setTimeout(() => t.close(), this.refuseCloseMs);
   }
 
-  private notifyHost(): void {
-    const view = this.viewFor(HOST_COLOR);
-    for (const cb of this.listeners) cb(view);
+  private notifyHost(extras: CommitExtras): void {
+    const u: ViewUpdate = { view: this.viewFor(HOST_COLOR) };
+    if (extras.clips?.length) u.clips = extras.clips;
+    const cutscene = extras.cutscene?.(HOST_COLOR);
+    if (cutscene) u.cutscene = cutscene;
+    for (const cb of this.listeners) cb(u);
   }
 
   private reject(t: Transport, reason: RejectReason): void {
     this.send(t, { type: 'reject', reason });
   }
 
-  private send(t: Transport, msg: DistributiveOmit<HostMessage, 'v' | 'seq'>): void {
-    t.send({ ...msg, v: PROTOCOL_VERSION, seq: ++this.seq } as HostMessage);
+  private send(t: Transport, msg: DistributiveOmit<HostMessage, 'v' | 'seq'>): number {
+    const seq = ++this.seq;
+    t.send({ ...msg, v: PROTOCOL_VERSION, seq } as HostMessage);
+    return seq;
   }
 }
 

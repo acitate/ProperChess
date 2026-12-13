@@ -1,7 +1,9 @@
+import type { ClipId } from '../shared/clips';
 import type { Color, Square } from '../shared/types';
 import { otherColor } from '../shared/types';
 import { switchTo } from './clocks';
 import { evaluateEnd } from './gameEnd';
+import { narrateMove } from './narration';
 import { entry, withSuffix } from './notation';
 import { chessFor, findMove, legalMoves, positionKey } from './rules';
 import type { EngineMove, MoveRequest } from './rules';
@@ -11,6 +13,8 @@ import type { GameState } from './state';
 export interface MoveOutcome {
   state: GameState;
   move: EngineMove;
+  /** Narration clips the move triggers, in order. */
+  clips: ClipId[];
 }
 
 /** Start the game: White's clock runs and the start position is recorded for repetition. */
@@ -66,8 +70,9 @@ export function applyMove(s: GameState, req: MoveRequest, now: number): MoveOutc
   const mate = next.result?.reason === 'checkmate';
   next.moveList = [...s.moveList, entry(s.fullmoveNumber, color, withSuffix(move.san, check, mate))];
   next.clocks = switchTo(next.clocks, next.result ? null : next.turn, now);
+  const clips = narrateMove(s, next, move, check);
 
-  return { state: next, move };
+  return { state: next, move, clips };
 }
 
 export function resign(s: GameState, color: Color, now: number): GameState | null {

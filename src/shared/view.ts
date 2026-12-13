@@ -14,6 +14,8 @@ export interface ViewPiece {
   type: PieceType;
   color: Color;
   square: Square;
+  /** Drawn upside down (Rook Inversion). */
+  inverted: boolean;
 }
 
 export interface ViewMove {
@@ -52,12 +54,15 @@ export interface PlayerView {
   missing: Record<Color, PieceType[]>;
   players: Record<Color, PlayerInfo>;
   result: GameResult | null;
+  /** Decorative crater marks (Air Strike). */
+  craters: Square[];
 }
 
 /** Keys of PlayerView, used to check that projections carry nothing extra. */
 export const PLAYER_VIEW_KEYS = [
   'check',
   'clocks',
+  'craters',
   'lastAction',
   'legalMoves',
   'missing',
@@ -69,4 +74,4 @@ export const PLAYER_VIEW_KEYS = [
   'you',
 ] as const satisfies readonly (keyof PlayerView)[];
 
-export const VIEW_PIECE_KEYS = ['color', 'id', 'square', 'type'] as const satisfies readonly (keyof ViewPiece)[];
+export const VIEW_PIECE_KEYS = ['color', 'id', 'inverted', 'square', 'type'] as const satisfies readonly (keyof ViewPiece)[];
