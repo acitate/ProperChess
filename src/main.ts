@@ -1,4 +1,5 @@
 import './ui/layout.css';
+import { unlockAudio } from './audio/clips';
 import { isHostPeerId } from './net/ids';
 import { HOST_SAVE_KEY } from './shared/storageKeys';
 import { showCard } from './ui/lobby';
@@ -61,6 +62,12 @@ function hasSavedHostGame(): boolean {
 async function startHost(): Promise<void> {
   const m = await import('./ui/hostMode');
   await m.startHost(app);
+}
+
+// Sound may only start after the player interacts with the page: the
+// Create and Join buttons count, and so does the first click after a reload.
+for (const type of ['pointerdown', 'keydown'] as const) {
+  document.addEventListener(type, unlockAudio, { once: true, capture: true });
 }
 
 window.addEventListener('hashchange', () => location.reload());

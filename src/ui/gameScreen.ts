@@ -1,9 +1,13 @@
+import { playCutscene } from '../cutscenes/player';
+import type { ClipId } from '../shared/clips';
+import type { ViewUpdate } from '../shared/events';
 import type { Color } from '../shared/types';
 import { otherColor } from '../shared/types';
 import type { PlayerView, ViewMove } from '../shared/view';
 import { Board } from './board';
 import { htmlEl } from './dom';
 import { MoveList } from './moveList';
+import { NarrationBar } from './narrationBar';
 import { PIECE_VALUE } from './pieces';
 import { PlayerCard } from './playerCard';
 import { ResultModal } from './resultModal';
@@ -15,6 +19,16 @@ export interface GameScreenHandlers {
   onNewGame?(): void;
 }
 
+export interface GameScreenOptions {
+  /** Play narration audio (off for the second screen of local mode). */
+  audio?: boolean;
+}
+
+interface QueuedUpdate {
+  update: ViewUpdate;
+  onCutsceneDone?: () => void;
+}
+
 /**
  * One player's whole screen: board with player cards above and below, and a
  * side panel with the move list and resign button. Each player sees their own
@@ -22,7 +36,8 @@ export interface GameScreenHandlers {
  */
 export class GameScreen {
   readonly el: HTMLDivElement;
-  private readonly board: Board;
+  readonly board: Board;
+  readonly narration: NarrationBar;
   private readonly topCard: PlayerCard;
   private readonly bottomCard: PlayerCard;
   private readonly moveList: MoveList;
@@ -35,10 +50,15 @@ export class GameScreen {
   private timer: number;
   private resignArmed: number | null = null;
   private shownResult = false;
+  private readonly queue: QueuedUpdate[] = [];
+  private playing = false;
+  private busyNow = false;
+  private readonly busyListeners = new Set<(busy: boolean) => void>();
 
   constructor(
     private readonly you: Color,
     private readonly handlers: GameScreenHandlers,
+    options: GameScreenOptions = {},
   ) {
     this.el = htmlEl('div', 'game');
     const boardCol = htmlEl('div', 'board-col', this.el);
@@ -51,6 +71,8 @@ export class GameScreen {
     boardWrap.appendChild(this.modal.el);
     this.bottomCard = new PlayerCard(you);
     boardCol.appendChild(this.bottomCard.el);
+    this.narration = new NarrationBar(options.audio ?? true);
+    boardCol.appendChild(this.narration.el);
 
     const side = htmlEl('div', 'side-panel', this.el);
     this.notice = htmlEl('div', 'notice hidden', side);
@@ -67,6 +89,56 @@ export class GameScreen {
     }
 
     this.timer = window.setInterval(() => this.updateClocks(), 100);
+  }
+
+  /**
+   * Show an update. Updates play in order: one with a cutscene holds the
+   * ones after it until its animation is over, and input stays locked
+   * until its narration is over too.
+   */
+  push(update: ViewUpdate, onCutsceneDone?: () => void): void {
+    this.queue.push(onCutsceneDone ? { update, onCutsceneDone } : { update });
+    if (!this.playing) void this.drain();
+  }
+
+  /** True while a cutscene plays. */
+  get busy(): boolean {
+    return this.busyNow;
+  }
+
+  onBusyChange(cb: (busy: boolean) => void): void {
+    this.busyListeners.add(cb);
+  }
+
+  /** Play narration that isn't tied to a new view (e.g. a refused move). */
+  narrate(clips: readonly ClipId[]): void {
+    void this.narration.say(clips);
+  }
+
+  private async drain(): Promise<void> {
+    this.playing = true;
+    while (this.queue.length > 0) {
+      const { update, onCutsceneDone } = this.queue.shift()!;
+      if (!update.cutscene) {
+        this.render(update.view);
+        if (update.clips?.length) this.narrate(update.clips);
+        continue;
+      }
+      this.setBusy(true);
+      await playCutscene(update.cutscene, { board: this.board }, this.narration, () =>
+        this.render(update.view),
+      );
+      onCutsceneDone?.();
+    }
+    this.playing = false;
+    this.setBusy(false);
+  }
+
+  private setBusy(busy: boolean): void {
+    if (busy === this.busyNow) return;
+    this.busyNow = busy;
+    this.board.setLocked(busy);
+    for (const cb of this.busyListeners) cb(busy);
   }
 
   render(view: PlayerView): void {
@@ -106,6 +178,7 @@ export class GameScreen {
   }
 
   destroy(): void {
+    this.narration.stop();
     window.clearInterval(this.timer);
     this.el.remove();
   }

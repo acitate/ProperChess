@@ -12,7 +12,7 @@ export async function startGuest(root: HTMLElement, hostId: string): Promise<voi
   const session = new GuestSession(transport, guestId());
 
   let screen: GameScreen | null = null;
-  session.onView((v) => {
+  session.onUpdate((u) => {
     if (!screen) {
       root.replaceChildren();
       screen = new GameScreen('w', {
@@ -21,7 +21,10 @@ export async function startGuest(root: HTMLElement, hostId: string): Promise<voi
       });
       root.appendChild(screen.el);
     }
-    screen.render(v);
+    screen.push(u, u.cutscene ? () => session.cutsceneDone(u.seq) : undefined);
+  });
+  session.onReject((_reason, clip) => {
+    if (clip) screen?.narrate([clip]);
   });
 
   session.onStatus((s) => {

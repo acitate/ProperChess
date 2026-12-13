@@ -5,8 +5,10 @@ import type { PlayerView, ViewMove, ViewPiece } from '../shared/view';
 import { htmlEl, svgEl } from './dom';
 import { pieceUrl } from './pieces';
 import { pickPromotion } from './promotion';
+import { drawCrater } from './sprites';
 
-const SQ = 100;
+/** Size of one square in board coordinates (the board is 800×800). */
+export const SQ = 100;
 const SIZE = SQ * 8;
 const LIGHT = '#EBECD0';
 const DARK = '#779556';
@@ -15,6 +17,13 @@ const DRAG_THRESHOLD = 4;
 
 export interface BoardCallbacks {
   onMove(move: ViewMove): void;
+}
+
+/** Picking squares for an event (troller only): clicks pick instead of moving. */
+interface PickMode {
+  targets: readonly Square[];
+  picked: readonly Square[];
+  onPick(sq: Square): void;
 }
 
 interface DragState {
@@ -35,15 +44,21 @@ interface DragState {
 export class Board {
   readonly el: HTMLDivElement;
   private readonly svg: SVGSVGElement;
+  private readonly craterLayer: SVGGElement;
   private readonly highlightLayer: SVGGElement;
   private readonly pieceLayer: SVGGElement;
   private readonly hintLayer: SVGGElement;
+  /** Top layer for cutscene sprites and effects; may draw outside the board. */
+  readonly fx: SVGGElement;
   private readonly pieceEls = new Map<PieceId, SVGGElement>();
+  private craterKey = '';
+  private locked = false;
+  private pick: PickMode | null = null;
   private view: PlayerView | null = null;
   private selected: Square | null = null;
   private hover: Square | null = null;
   private drag: DragState | null = null;
-  private picking = false;
+  private promoting = false;
 
   constructor(
     private readonly orientation: Color,
@@ -53,10 +68,12 @@ export class Board {
     this.svg = svgEl('svg', { viewBox: `0 0 ${SIZE} ${SIZE}`, class: 'board-svg' }, this.el);
     this.drawDefs();
     this.drawSquares();
+    this.craterLayer = svgEl('g', { class: 'craters' }, this.svg);
     this.highlightLayer = svgEl('g', { class: 'highlights' }, this.svg);
     this.drawLabels();
     this.pieceLayer = svgEl('g', { class: 'pieces' }, this.svg);
     this.hintLayer = svgEl('g', { class: 'hints' }, this.svg);
+    this.fx = svgEl('g', { class: 'fx' }, this.svg);
 
     this.svg.addEventListener('pointerdown', (e) => this.onPointerDown(e));
     this.svg.addEventListener('pointermove', (e) => this.onPointerMove(e));
@@ -69,6 +86,41 @@ export class Board {
     if (this.selected && !this.ownPieceOn(this.selected)) this.selected = null;
     if (view.result) this.selected = null;
     this.syncPieces(view.pieces);
+    this.drawCraters(view.craters);
+    this.drawHighlights();
+  }
+
+  // ---- hooks for cutscenes and the troller's panel -------------------------
+
+  /** Top-left corner of a square in board coordinates. */
+  squareXY(sq: Square): { x: number; y: number } {
+    return this.xy(sq);
+  }
+
+  /** The positioned element of a piece (moves between squares). */
+  pieceEl(id: PieceId): SVGGElement | undefined {
+    return this.pieceEls.get(id);
+  }
+
+  /** The drawn body inside a piece element, for lifting, spinning or swapping art. */
+  pieceBody(id: PieceId): SVGGElement | undefined {
+    return this.pieceEls.get(id)?.querySelector<SVGGElement>('.piece-body') ?? undefined;
+  }
+
+  /** Ignore all input (while a cutscene plays). */
+  setLocked(locked: boolean): void {
+    this.locked = locked;
+    if (locked) {
+      this.cancelDrag();
+      this.select(null);
+    }
+  }
+
+  /** Enter (or with null, leave) square-picking mode. */
+  setPickMode(mode: PickMode | null): void {
+    this.pick = mode;
+    this.cancelDrag();
+    this.selected = null;
     this.drawHighlights();
   }
 
@@ -151,15 +203,22 @@ export class Board {
       let el = this.pieceEls.get(p.id);
       if (!el) {
         el = svgEl('g', { class: 'piece' }, this.pieceLayer);
-        svgEl('image', { href, width: SQ, height: SQ }, el);
+        const body = svgEl('g', { class: 'piece-body' }, el);
+        svgEl('image', { href, width: SQ, height: SQ }, body);
         el.dataset.square = p.square;
         this.pieceEls.set(p.id, el);
         gsap.set(el, this.xy(p.square));
+        this.setInverted(body, p.inverted);
         if (fadeIn) gsap.fromTo(el, { opacity: 0 }, { opacity: 1, duration: MOVE_TIME });
         continue;
       }
-      const img = el.querySelector('image')!;
+      const body = el.querySelector<SVGGElement>('.piece-body')!;
+      const img = body.querySelector('image')!;
       if (img.getAttribute('href') !== href) img.setAttribute('href', href);
+      // A cutscene may have moved or faded the body; the view decides how it looks now.
+      gsap.killTweensOf(body);
+      gsap.set(body, { x: 0, y: 0, opacity: 1, scale: 1 });
+      this.setInverted(body, p.inverted);
       if (this.drag?.id === p.id) continue;
       if (el.dataset.square !== p.square) {
         el.dataset.square = p.square;
@@ -174,6 +233,22 @@ export class Board {
       this.pieceEls.delete(id);
       gsap.killTweensOf(el);
       gsap.to(el, { opacity: 0, duration: MOVE_TIME, onComplete: () => el.remove() });
+    }
+  }
+
+  private setInverted(body: SVGGElement, inverted: boolean): void {
+    // transformOrigin is relative to the piece's own box (svgOrigin would be board-wide).
+    gsap.set(body, { rotation: inverted ? 180 : 0, transformOrigin: '50% 50%' });
+  }
+
+  private drawCraters(craters: readonly Square[]): void {
+    const key = craters.join(',');
+    if (key === this.craterKey) return;
+    this.craterKey = key;
+    this.craterLayer.replaceChildren();
+    for (const sq of craters) {
+      const { x, y } = this.xy(sq);
+      drawCrater(this.craterLayer, x, y, SQ);
     }
   }
 
@@ -208,6 +283,14 @@ export class Board {
       const { x, y } = this.xy(view.check);
       svgEl('rect', { x, y, width: SQ, height: SQ, class: 'hl-check' }, this.highlightLayer);
     }
+    if (this.pick) {
+      for (const sq of this.pick.picked) mark(sq, 'pick-chosen');
+      for (const sq of this.pick.targets) {
+        const { x, y } = this.xy(sq);
+        svgEl('rect', { x: x + 4, y: y + 4, width: SQ - 8, height: SQ - 8, rx: 8, class: 'pick-target' }, this.hintLayer);
+      }
+      return;
+    }
     if (this.hover && this.drag?.moved) {
       const { x, y } = this.xy(this.hover);
       svgEl('rect', { x: x + 3, y: y + 3, width: SQ - 6, height: SQ - 6, class: 'hl-hover' }, this.hintLayer);
@@ -233,10 +316,14 @@ export class Board {
   // ---- input ------------------------------------------------------------
 
   private onPointerDown(e: PointerEvent): void {
-    if (!this.view || this.picking || e.button > 0) return;
+    if (!this.view || this.promoting || this.locked || e.button > 0) return;
     const sq = this.squareAtPoint(e.clientX, e.clientY);
     if (!sq) return;
     e.preventDefault();
+    if (this.pick) {
+      if (this.pick.targets.includes(sq)) this.pick.onPick(sq);
+      return;
+    }
 
     if (this.selected && this.selected !== sq && this.movesFrom(this.selected).some((m) => m.to === sq)) {
       void this.tryMove(this.selected, sq, false);
@@ -329,9 +416,9 @@ export class Board {
     let move: ViewMove = { from, to };
     if (candidates.some((m) => m.promotion)) {
       const { x, y } = this.xy(to);
-      this.picking = true;
+      this.promoting = true;
       const choice = await pickPromotion(this.el, this.view!.you, x / SQ, y === 0);
-      this.picking = false;
+      this.promoting = false;
       if (!choice) {
         if (el) {
           gsap.set(el, this.xy(from));

@@ -1,0 +1,66 @@
+import { gsap } from 'gsap';
+import type { CutsceneDescriptor, CutsceneEventId, CutsceneParamsMap } from '../shared/events';
+import type { NarrationBar } from '../ui/narrationBar';
+import { airStrike } from './scripts/airStrike';
+import { hrPromotion } from './scripts/hrPromotion';
+import { queenInsurance } from './scripts/queenInsurance';
+import { rookInversion } from './scripts/rookInversion';
+import type { Stage } from './stage';
+
+type Script<K extends CutsceneEventId> = (stage: Stage, params: CutsceneParamsMap[K]) => gsap.core.Timeline;
+
+const SCRIPTS: { [K in CutsceneEventId]: Script<K> } = {
+  rookInversion,
+  airStrike,
+  queenInsurance,
+  hrPromotion,
+};
+
+/**
+ * Play one event: its animation on the board, and its narration starting
+ * with it. `onVisualEnd` runs when the animation is over (the new position
+ * is shown then); the promise resolves when the narration is over too.
+ */
+export async function playCutscene(
+  desc: CutsceneDescriptor,
+  stage: Stage,
+  narration: NarrationBar,
+  onVisualEnd: () => void,
+): Promise<void> {
+  const narrated = narration.say(desc.clips);
+  let tl: gsap.core.Timeline;
+  try {
+    tl = (SCRIPTS[desc.eventId] as Script<CutsceneEventId>)(stage, desc.params);
+  } catch (err) {
+    console.error('Cutscene failed', desc.eventId, err);
+    tl = gsap.timeline();
+  }
+  await finished(tl);
+  onVisualEnd();
+  // Leave the effects up a moment so new pieces can fade in beneath them.
+  const leftovers = [...stage.board.fx.children];
+  setTimeout(() => leftovers.forEach((el) => el.remove()), 300);
+  await narrated;
+}
+
+/**
+ * Resolves when the timeline completes. Hidden tabs pause animation frames,
+ * so a timer finishes the timeline if the frames don't.
+ */
+function finished(tl: gsap.core.Timeline): Promise<void> {
+  return new Promise((resolve) => {
+    if (tl.duration() === 0) return resolve();
+    let done = false;
+    const end = (): void => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(() => {
+      tl.progress(1);
+      end();
+    }, tl.duration() * 1000 + 1000);
+    tl.eventCallback('onComplete', end);
+  });
+}
