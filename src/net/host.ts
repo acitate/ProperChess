@@ -1,4 +1,11 @@
-import { applyEvent, distinctEventsUsed, nextTargets, validInputs, availableEvents } from '../engine/events';
+import {
+  applyEvent,
+  availableEvents,
+  distinctEventsUsed,
+  eventDef,
+  nextTargets,
+  validInputs,
+} from '../engine/events';
 import type { EventOptions } from '../engine/events';
 import { applyMove, resign, startGame } from '../engine/game';
 import { projectView } from '../engine/projection';
@@ -140,6 +147,11 @@ export class HostSession {
   /** Events the troller may use right now. */
   availableEvents(): EventId[] {
     return this.started ? availableEvents(this.state) : [];
+  }
+
+  /** The prompt for each square the troller picks for this event. */
+  eventSteps(id: EventId): readonly string[] {
+    return eventDef(id)?.steps ?? [];
   }
 
   /** Squares the troller may pick next for an event. */

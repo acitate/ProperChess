@@ -5,6 +5,7 @@ import { HostPeer, peerOptions } from '../net/peerTransport';
 import type { HostPeerStatus } from '../net/peerTransport';
 import { GameScreen } from './gameScreen';
 import { invitePanel } from './lobby';
+import { TrollerPanel } from './trollerPanel';
 
 /**
  * The host's browser (Black). Loaded with a dynamic import, so the rules
@@ -35,7 +36,14 @@ export async function startHost(root: HTMLElement): Promise<void> {
     },
   });
   root.appendChild(screen.el);
-  session.onView((v) => screen.render(v));
+  const panel = new TrollerPanel(session, screen);
+  session.onUpdate((u) => {
+    screen.push(u);
+    panel.refresh();
+  });
+  if (import.meta.env.DEV) {
+    void import('./debugPanel').then((m) => m.mountDebugPanel(session, panel));
+  }
 
   const link = `${location.origin}${import.meta.env.BASE_URL}#join=${peerId}`;
   const invite = invitePanel(link);
