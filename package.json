@@ -1,0 +1,33 @@
+{
+  "name": "properchess",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "dev:lan": "vite --host",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "signal": "peerjs --port 9000 --path /properchess",
+    "fetch:pieces": "node scripts/fetch-pieces.mjs",
+    "deploy": "npm run typecheck && npm test && vite build && gh-pages -d dist"
+  },
+  "dependencies": {
+    "chess.js": "^1.4.0",
+    "gsap": "^3.15.1",
+    "peerjs": "^1.5.5"
+  },
+  "devDependencies": {
+    "gh-pages": "^6.3.0",
+    "peer": "^1.0.2",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  }
+}
