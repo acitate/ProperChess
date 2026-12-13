@@ -11,6 +11,8 @@ import { ResultModal } from './resultModal';
 export interface GameScreenHandlers {
   onMove(move: ViewMove): void;
   onResign(): void;
+  /** When given, a "New game" button replaces Resign once the game is over. */
+  onNewGame?(): void;
 }
 
 /**
@@ -26,6 +28,8 @@ export class GameScreen {
   private readonly moveList: MoveList;
   private readonly modal: ResultModal;
   private readonly resignBtn: HTMLButtonElement;
+  private readonly newGameBtn: HTMLButtonElement | null = null;
+  private readonly notice: HTMLDivElement;
   private view: PlayerView | null = null;
   private receivedAt = 0;
   private timer: number;
@@ -49,12 +53,18 @@ export class GameScreen {
     boardCol.appendChild(this.bottomCard.el);
 
     const side = htmlEl('div', 'side-panel', this.el);
+    this.notice = htmlEl('div', 'notice hidden', side);
     htmlEl('div', 'side-title', side, 'Moves');
     this.moveList = new MoveList();
     side.appendChild(this.moveList.el);
     const actions = htmlEl('div', 'side-actions', side);
     this.resignBtn = htmlEl('button', 'btn resign', actions, 'Resign');
     this.resignBtn.addEventListener('click', () => this.onResignClick());
+    const onNewGame = handlers.onNewGame;
+    if (onNewGame) {
+      this.newGameBtn = htmlEl('button', 'btn primary hidden', actions, 'New game');
+      this.newGameBtn.addEventListener('click', () => onNewGame());
+    }
 
     this.timer = window.setInterval(() => this.updateClocks(), 100);
   }
@@ -77,10 +87,22 @@ export class GameScreen {
     this.updateClocks();
 
     this.resignBtn.disabled = view.result !== null;
+    if (this.newGameBtn) {
+      this.newGameBtn.classList.toggle('hidden', view.result === null);
+      this.resignBtn.classList.toggle('hidden', view.result !== null);
+    }
     if (view.result && !this.shownResult) {
       this.shownResult = true;
       this.modal.show(view.result, you, view.players);
     }
+  }
+
+  /** Show a message (or any element) above the move list; null hides it. */
+  setNotice(content: string | HTMLElement | null, tone: 'info' | 'warn' = 'info'): void {
+    this.notice.replaceChildren();
+    this.notice.classList.toggle('hidden', content === null);
+    this.notice.classList.toggle('warn', tone === 'warn');
+    if (content !== null) this.notice.append(content);
   }
 
   destroy(): void {

@@ -1,26 +1,66 @@
 import './ui/layout.css';
-import { htmlEl } from './ui/dom';
+import { isHostPeerId } from './net/ids';
+import { HOST_SAVE_KEY } from './shared/storageKeys';
+import { showCard } from './ui/lobby';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
 
+/**
+ * The URL hash picks the role: `#join=<id>` is the guest; the bare site is
+ * the host, who creates a game. The host's code (and the rules engine) is
+ * loaded only on the host's side.
+ */
 function route(): void {
-  if (import.meta.env.DEV && location.hash === '#local') {
+  const hash = location.hash;
+  if (import.meta.env.DEV && hash === '#local') {
     void import('./ui/localMode').then((m) => m.startLocal(app));
     return;
   }
-  showLanding();
+  const join = /^#join=(.*)$/.exec(hash);
+  if (join) {
+    const hostId = decodeURIComponent(join[1] ?? '');
+    if (!isHostPeerId(hostId)) {
+      showCard(app, 'Broken link', 'This invite link is not valid. Ask for a new one.');
+      return;
+    }
+    showCard(app, 'ProperChess', 'You have been invited to a game of chess. You play White.', {
+      label: 'Join game',
+      onClick: () => void import('./ui/guestMode').then((m) => m.startGuest(app, hostId)),
+    });
+    return;
+  }
+  if (hasSavedHostGame()) {
+    void startHost();
+    return;
+  }
+  showCard(app, 'ProperChess', 'Play chess online with a friend. No account needed.', {
+    label: 'Create game',
+    onClick: (btn) => {
+      btn.disabled = true;
+      void startHost();
+    },
+  });
+  if (import.meta.env.DEV) {
+    const p = document.createElement('p');
+    const a = document.createElement('a');
+    a.href = '#local';
+    a.textContent = 'Play locally (both sides on one page)';
+    p.appendChild(a);
+    app.querySelector('.lobby-card')?.appendChild(p);
+  }
 }
 
-function showLanding(): void {
-  app.replaceChildren();
-  const box = htmlEl('div', 'landing', app);
-  htmlEl('h1', '', box, 'ProperChess');
-  htmlEl('p', '', box, 'Online play is coming soon.');
-  if (import.meta.env.DEV) {
-    const p = htmlEl('p', '', box);
-    const a = htmlEl('a', '', p, 'Play locally (both sides on one page)');
-    a.href = '#local';
+function hasSavedHostGame(): boolean {
+  try {
+    return sessionStorage.getItem(HOST_SAVE_KEY) !== null;
+  } catch {
+    return false;
   }
+}
+
+async function startHost(): Promise<void> {
+  const m = await import('./ui/hostMode');
+  await m.startHost(app);
 }
 
 window.addEventListener('hashchange', () => location.reload());

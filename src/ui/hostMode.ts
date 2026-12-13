@@ -1,0 +1,62 @@
+import { clearHostGame, loadHostGame, saveHostGame } from '../engine/persistence';
+import { HOST_COLOR, HostSession } from '../net/host';
+import { newHostPeerId } from '../net/ids';
+import { HostPeer, peerOptions } from '../net/peerTransport';
+import type { HostPeerStatus } from '../net/peerTransport';
+import { GameScreen } from './gameScreen';
+import { invitePanel } from './lobby';
+
+/**
+ * The host's browser (Black). Loaded with a dynamic import, so the rules
+ * engine is a separate chunk the guest never downloads.
+ */
+
+export async function startHost(root: HTMLElement): Promise<void> {
+  const saved = loadHostGame(sessionStorage);
+  const session = new HostSession({
+    state: saved?.state,
+    players: saved?.players,
+    onChange: (state) => save(state),
+  });
+  const peerId = saved?.peerId ?? newHostPeerId();
+  const save = (state = session.gameState): void =>
+    saveHostGame(sessionStorage, { peerId, players: session.players, state });
+  save();
+
+  root.replaceChildren();
+  const screen = new GameScreen(HOST_COLOR, {
+    onMove: (m) => {
+      if (!session.move(m)) screen.render(session.viewFor(HOST_COLOR));
+    },
+    onResign: () => session.resign(),
+    onNewGame: () => {
+      clearHostGame(sessionStorage);
+      location.reload();
+    },
+  });
+  root.appendChild(screen.el);
+  session.onView((v) => screen.render(v));
+
+  const link = `${location.origin}${import.meta.env.BASE_URL}#join=${peerId}`;
+  const invite = invitePanel(link);
+  let peerStatus: HostPeerStatus = 'connecting';
+  const updateNotice = (): void => {
+    if (peerStatus === 'offline') {
+      screen.setNotice('Lost the connection server. Reconnecting…', 'warn');
+    } else if (!session.hasStarted) {
+      screen.setNotice(invite);
+    } else if (!session.guestConnected) {
+      screen.setNotice('Your opponent disconnected. Waiting for them to come back…', 'warn');
+    } else {
+      screen.setNotice(null);
+    }
+  };
+  session.onGuestStatus(updateNotice);
+  updateNotice();
+
+  const peer = new HostPeer(peerId, await peerOptions(), (t) => session.attachGuest(t));
+  peer.onStatus((s) => {
+    peerStatus = s;
+    updateNotice();
+  });
+}
