@@ -70,7 +70,7 @@ export function projectView(
       remaining: { w: remainingAt(s.clocks, 'w', now), b: remainingAt(s.clocks, 'b', now) },
       running: s.clocks.running,
     },
-    missing: { w: missingPieces(s, 'w'), b: missingPieces(s, 'b') },
+    missing: missingAsSeen(s, viewer),
     players: {
       w: { label: players.w.label, rating: players.w.rating },
       b: { label: players.b.label, rating: players.b.rating },
@@ -105,8 +105,28 @@ function viewPiece(s: GameState, p: Piece, viewer: Color): ViewPiece {
 
 /** Pieces of `color` no longer on the board, compared with a full starting set. */
 export function missingPieces(s: GameState, color: Color): PieceType[] {
+  return missingFrom(piecesOf(s, color));
+}
+
+/**
+ * Captured pieces as the viewer believes them to be: for the victim a spy
+ * counts as a White pawn and a cardboard pawn as a king (so as a missing
+ * pawn). Pieces hidden by Lights Out still count: they are not captured.
+ */
+function missingAsSeen(s: GameState, viewer: Color): Record<Color, PieceType[]> {
+  const seen = Object.values(s.pieces).map((p) => {
+    const v = viewPiece(s, p, viewer);
+    return { color: v.color, type: v.type };
+  });
+  return {
+    w: missingFrom(seen.filter((p) => p.color === 'w')),
+    b: missingFrom(seen.filter((p) => p.color === 'b')),
+  };
+}
+
+function missingFrom(pieces: readonly { type: PieceType }[]): PieceType[] {
   const count: Record<PieceType, number> = { p: 0, n: 0, b: 0, r: 0, q: 0, k: 0 };
-  for (const p of piecesOf(s, color)) count[p.type] += 1;
+  for (const p of pieces) count[p.type] += 1;
   // A promoted piece came from a pawn, so it doesn't make a pawn "missing".
   let promoted = 0;
   for (const t of ['n', 'b', 'r', 'q'] as const) promoted += Math.max(0, count[t] - START_COUNT[t]);

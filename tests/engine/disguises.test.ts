@@ -79,6 +79,13 @@ describe('Spy Soldier', () => {
     expect(pieceIn(view(out.state, 'w'), id)).toMatchObject({ type: 'p', color: 'b', look: null });
   });
 
+  it('counts as a White pawn in the victim’s captured pieces', () => {
+    const s = event(stateFromSetup('r3k3/pppp4/8/8/8/8/5PPP/4K2R b - - 0 6'), 'spySoldier', ['a7', 'c3']).state;
+    // Black has 3 pawns left on the board as far as the victim can tell: 5 are missing.
+    expect(view(s, 'w').missing.b.filter((t) => t === 'p')).toHaveLength(5);
+    expect(view(s, 'b').missing.b.filter((t) => t === 'p')).toHaveLength(4);
+  });
+
   it('can be captured by the victim, which ends the disguise', () => {
     let s = event(stateFromSetup('r3k3/pppp4/8/8/8/8/5PPP/4K2R b - - 0 6'), 'spySoldier', ['a7', 'g3']).state;
     const id = pieceAt(s, 'g3')!.id;
