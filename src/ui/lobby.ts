@@ -57,3 +57,27 @@ async function copyText(input: HTMLInputElement): Promise<boolean> {
     }
   }
 }
+
+/**
+ * The game settings on the create page, folded away under "Settings".
+ * Returns a function that reads the chosen finale threshold.
+ */
+export function finaleSetting(card: HTMLElement, initial = 3): () => number {
+  const box = htmlEl('details', 'lobby-settings');
+  htmlEl('summary', '', box, 'Settings');
+  const row = htmlEl('label', 'lobby-setting', box);
+  htmlEl('span', '', row, 'Finale threshold');
+  const input = htmlEl('input', 'lobby-number', row);
+  input.type = 'number';
+  input.min = '0';
+  input.max = '13';
+  input.step = '1';
+  input.value = String(initial);
+  htmlEl('div', 'lobby-hint', box, 'Distinct event types needed before the finale unlocks (0–13).');
+  const button = card.querySelector('.lobby-btn');
+  card.insertBefore(box, button);
+  return () => {
+    const n = Math.round(Number(input.value));
+    return Number.isFinite(n) ? Math.min(13, Math.max(0, n)) : initial;
+  };
+}

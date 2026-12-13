@@ -14,10 +14,11 @@ const REASON_TEXT: Record<GameResult['reason'], string> = {
 
 const COLOR_NAME: Record<Color, string> = { w: 'White', b: 'Black' };
 
-/** Rating change shown in the modal: a small made-up swing for a normal game. */
+/** Rating change shown in the modal: a small made-up swing, or ±400 for the finale. */
 function ratingDelta(result: GameResult, color: Color): number {
   if (result.winner === null) return 0;
-  return result.winner === color ? 8 : -8;
+  const swing = result.reason === 'urination' ? 400 : 8;
+  return result.winner === color ? swing : -swing;
 }
 
 export function resultTitle(result: GameResult): string {
@@ -56,6 +57,12 @@ export class ResultModal {
       htmlEl('div', 'result-rating', p, `${players[c].rating + d}`);
       htmlEl('div', `result-delta ${d > 0 ? 'up' : d < 0 ? 'down' : ''}`, p, d > 0 ? `+${d}` : `${d}`);
       if (c === 'w') htmlEl('div', 'result-vs', body, 'vs');
+    }
+    if (result.reason === 'urination') {
+      const actions = htmlEl('div', 'result-actions', this.card);
+      const rematch = htmlEl('button', 'btn result-rematch', actions, 'The board is wet');
+      rematch.disabled = true;
+      rematch.title = 'Rematch';
     }
     this.el.classList.remove('hidden');
   }

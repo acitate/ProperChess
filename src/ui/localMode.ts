@@ -47,6 +47,7 @@ export function startLocal(root: HTMLElement): void {
     onMove: (m) => guest.requestMove(m),
     onResign: () => guest.resign(),
     onPoke: (sq) => guest.poke(sq),
+    onGolf: () => guest.golfSwing(),
   });
   guestPane.appendChild(guestScreen.el);
   guest.onUpdate((u) => guestScreen.push(u, u.cutscene ? () => guest.cutsceneDone(u.seq) : undefined));

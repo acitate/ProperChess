@@ -2,7 +2,7 @@ import './ui/layout.css';
 import { unlockAudio } from './audio/clips';
 import { isHostPeerId } from './net/ids';
 import { HOST_SAVE_KEY } from './shared/storageKeys';
-import { showCard } from './ui/lobby';
+import { finaleSetting, showCard } from './ui/lobby';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
 
@@ -34,13 +34,14 @@ function route(): void {
     void startHost();
     return;
   }
-  showCard(app, 'ProperChess', 'Play chess online with a friend. No account needed.', {
+  const card = showCard(app, 'ProperChess', 'Play chess online with a friend. No account needed.', {
     label: 'Create game',
     onClick: (btn) => {
       btn.disabled = true;
-      void startHost();
+      void startHost(threshold());
     },
   });
+  const threshold = finaleSetting(card);
   if (import.meta.env.DEV) {
     const p = document.createElement('p');
     const a = document.createElement('a');
@@ -59,9 +60,9 @@ function hasSavedHostGame(): boolean {
   }
 }
 
-async function startHost(): Promise<void> {
+async function startHost(finaleThreshold?: number): Promise<void> {
   const m = await import('./ui/hostMode');
-  await m.startHost(app);
+  await m.startHost(app, finaleThreshold);
 }
 
 // Sound may only start after the player interacts with the page: the

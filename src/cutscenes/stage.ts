@@ -9,6 +9,8 @@ export interface Stage {
   effects: Effects;
   /** The view shown when the animation ends: how pieces will look afterwards. */
   nextView: PlayerView;
+  /** When each narration clip of the cutscene starts, in seconds from its beginning. */
+  clipStarts: number[];
   /** Run `fn` once the new position is shown (after the animation). */
   afterVisual(fn: () => void): void;
 }

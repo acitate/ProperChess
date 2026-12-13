@@ -19,6 +19,7 @@ export async function startGuest(root: HTMLElement, hostId: string): Promise<voi
         onMove: (m) => session.requestMove(m),
         onResign: () => session.resign(),
         onPoke: (sq) => session.poke(sq),
+        onGolf: () => session.golfSwing(),
       });
       root.appendChild(screen.el);
     }

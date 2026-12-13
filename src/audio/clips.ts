@@ -10,7 +10,7 @@ import { resumeMusic } from './music';
 
 const BASE = import.meta.env.BASE_URL;
 
-export type SfxName = 'siren' | 'whistle' | 'explosion' | 'engine' | 'stamp';
+export type SfxName = 'siren' | 'whistle' | 'explosion' | 'engine' | 'stamp' | 'clank' | 'fore' | 'stream';
 
 interface Sound {
   el: HTMLAudioElement;

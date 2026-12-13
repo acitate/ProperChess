@@ -19,7 +19,9 @@ export type SpriteName =
   | 'disguise'
   | 'sword'
   | 'mouse'
-  | 'cutout-king';
+  | 'cutout-king'
+  | 'mech'
+  | 'golf-club';
 
 export interface SpriteStyle {
   width: number;

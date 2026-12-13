@@ -21,6 +21,8 @@ export interface GameScreenHandlers {
   onNewGame?(): void;
   /** A reacting piece was selected (striking pawn). */
   onPoke?(sq: Square): void;
+  /** The victim swings at the mech. */
+  onGolf?(): void;
 }
 
 export interface GameScreenOptions {
@@ -74,6 +76,7 @@ export class GameScreen {
     this.board = new Board(you, {
       onMove: (m) => this.handlers.onMove(m),
       onPoke: (sq) => this.handlers.onPoke?.(sq),
+      onGolf: () => this.handlers.onGolf?.(),
     });
     boardWrap.appendChild(this.board.el);
     this.effects = new Effects(this.el, boardWrap, this.board, options.audio ?? true);
@@ -159,7 +162,7 @@ export class GameScreen {
     this.board.render(view);
     this.effects.update(view);
     this.sect.update(view.sect);
-    this.moveList.render(view.moveList);
+    this.moveList.render(view.moveList, view.result);
 
     const you = this.you;
     const opp = otherColor(you);

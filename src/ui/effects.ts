@@ -30,7 +30,8 @@ export class Effects {
   }
 
   update(view: PlayerView): void {
-    const next = new Set(view.effects);
+    // Once the game is over, the snow and the music stop.
+    const next = new Set(view.result ? [] : view.effects);
     const was = this.active;
     this.active = next;
     // An effect ending in the middle of the game gets its little send-off.
@@ -47,6 +48,13 @@ export class Effects {
     this.active.add(kind);
     if (kind === 'truce') this.setSnow(true);
     this.music(this.active);
+  }
+
+  /** Stop all music and snow at once (the finale). */
+  stopAll(): void {
+    this.active = new Set();
+    this.setSnow(false);
+    if (this.audio) stopMusic();
   }
 
   destroy(): void {

@@ -71,7 +71,21 @@ export class TrollerPanel {
       const b = htmlEl('button', 'btn tp-item', this.el, EVENT_NAMES[id]);
       b.addEventListener('click', () => this.start(id));
     }
-    htmlEl('div', 'tp-note', this.el, `Event types used: ${this.session.eventsUsed}`);
+    if (this.session.finaleAvailable()) {
+      // Always the last entry.
+      const f = htmlEl('button', 'btn tp-item tp-finale', this.el, 'Finale: Urination');
+      f.addEventListener('click', () => {
+        this.open = false;
+        this.session.useFinale();
+        this.refresh();
+      });
+    }
+    htmlEl(
+      'div',
+      'tp-note',
+      this.el,
+      `Event types used: ${this.session.eventsUsed} / ${this.session.finaleThreshold} for the finale`,
+    );
   }
 
   private canAct(): boolean {

@@ -1,4 +1,6 @@
 import { gsap } from 'gsap';
+import { clipDurationMs } from '../audio/clips';
+import { CLIP_GAP_MS } from '../shared/clips';
 import type { CutsceneDescriptor, CutsceneEventId, CutsceneParamsMap } from '../shared/events';
 import type { NarrationBar } from '../ui/narrationBar';
 import { airStrike } from './scripts/airStrike';
@@ -10,6 +12,9 @@ import { spyReveal } from './scripts/spyReveal';
 import { spySoldier } from './scripts/spySoldier';
 import { wololo } from './scripts/wololo';
 import { christmasTruce } from './scripts/christmasTruce';
+import { finale } from './scripts/finale';
+import { golfSwing } from './scripts/golfSwing';
+import { megachessatron } from './scripts/megachessatron';
 import { lightsOut } from './scripts/lightsOut';
 import { pawnStrike } from './scripts/pawnStrike';
 import { hrPromotion } from './scripts/hrPromotion';
@@ -30,6 +35,9 @@ const SCRIPTS: { [K in CutsceneEventId]?: Script<K> } = {
   cardboardHit,
   horseRunsAway,
   christmasTruce,
+  megachessatron,
+  golfSwing,
+  finale,
   pawnStrike,
   lightsOut,
   airStrike,
@@ -44,12 +52,18 @@ const SCRIPTS: { [K in CutsceneEventId]?: Script<K> } = {
  */
 export async function playCutscene(
   desc: CutsceneDescriptor,
-  base: Omit<Stage, 'afterVisual'>,
+  base: Omit<Stage, 'afterVisual' | 'clipStarts'>,
   narration: NarrationBar,
   onVisualEnd: () => void,
 ): Promise<void> {
   const cleanups: (() => void)[] = [];
-  const stage: Stage = { ...base, afterVisual: (fn) => cleanups.push(fn) };
+  const clipStarts: number[] = [];
+  let t = 0;
+  for (const id of desc.clips) {
+    clipStarts.push(t);
+    t += clipDurationMs(id) / 1000 + CLIP_GAP_MS / 1000;
+  }
+  const stage: Stage = { ...base, clipStarts, afterVisual: (fn) => cleanups.push(fn) };
   const narrated = narration.say(desc.clips);
   let tl: gsap.core.Timeline;
   try {

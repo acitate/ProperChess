@@ -1,4 +1,5 @@
 import { clearHostGame, loadHostGame, saveHostGame } from '../engine/persistence';
+import { createInitialState } from '../engine/state';
 import { HOST_COLOR, HostSession } from '../net/host';
 import { newHostPeerId } from '../net/ids';
 import { HostPeer, peerOptions } from '../net/peerTransport';
@@ -12,10 +13,11 @@ import { TrollerPanel } from './trollerPanel';
  * engine is a separate chunk the guest never downloads.
  */
 
-export async function startHost(root: HTMLElement): Promise<void> {
+/** @param finaleThreshold for a new game (a resumed game keeps its own). */
+export async function startHost(root: HTMLElement, finaleThreshold = 3): Promise<void> {
   const saved = loadHostGame(sessionStorage);
   const session = new HostSession({
-    state: saved?.state,
+    state: saved?.state ?? createInitialState({ settings: { finaleThreshold } }),
     players: saved?.players,
     onChange: (state) => save(state),
   });

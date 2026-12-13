@@ -1,5 +1,5 @@
 import { toRows } from '../shared/moveRows';
-import type { MoveEntry } from '../shared/types';
+import type { GameResult, MoveEntry } from '../shared/types';
 import { htmlEl } from './dom';
 
 /** Two-column move list with the latest entry highlighted. */
@@ -13,9 +13,10 @@ export class MoveList {
     this.body = htmlEl('div', 'move-list-body', this.el);
   }
 
-  render(entries: readonly MoveEntry[]): void {
-    if (entries.length === this.count) return;
-    this.count = entries.length;
+  render(entries: readonly MoveEntry[], result: GameResult | null = null): void {
+    const key = entries.length * 2 + (result ? 1 : 0);
+    if (key === this.count) return;
+    this.count = key;
     this.body.replaceChildren();
 
     const rows = toRows(entries);
@@ -27,6 +28,12 @@ export class MoveList {
       const black = htmlEl('span', 'move black', row, r.black ?? '');
       if (i === rows.length - 1 && last) (last.color === 'w' ? white : black).classList.add('current');
     });
+    if (result) htmlEl('div', 'move-result', this.body, scoreText(result));
     this.el.scrollTop = this.el.scrollHeight;
   }
+}
+
+/** The result as written after the moves: 1-0, 0-1 or ½-½. */
+export function scoreText(result: GameResult): string {
+  return result.winner === 'w' ? '1-0' : result.winner === 'b' ? '0-1' : '\u00bd-\u00bd';
 }

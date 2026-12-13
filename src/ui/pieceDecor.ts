@@ -15,6 +15,10 @@ export function decorate(body: SVGGElement, p: Pick<ViewPiece, 'look' | 'badge'>
   body.dataset.decor = key;
   body.querySelector(':scope > .look')?.remove();
   body.querySelector(':scope > .badge')?.remove();
+  // The mech replaces the queen's drawing with its own, two squares wide.
+  const img = body.querySelector<SVGImageElement>(':scope > image');
+  if (img) img.style.visibility = p.look === 'mech' ? 'hidden' : '';
+  if (p.look === 'mech') drawMech(body);
   if (p.look === 'spy') drawSpy(body);
   if (p.look === 'sword') drawSword(body);
   if (p.badge) drawBadge(body, p.badge);
@@ -41,4 +45,27 @@ function drawBadge(body: SVGGElement, badge: 'spy' | 'cardboard'): void {
   svgEl('circle', { cx: 15, cy: 15, r: 12, fill: badge === 'spy' ? '#6a3fb5' : '#a8742c', stroke: '#fff', 'stroke-width': 2 }, g);
   const t = svgEl('text', { x: 15, y: 20, 'text-anchor': 'middle', 'font-size': 14, 'font-weight': 800, fill: '#fff' }, g);
   t.textContent = badge === 'spy' ? 'S' : 'C';
+}
+
+/** The Megachessatron: about 2×2 squares, centered on its own square. */
+export function drawMech(parent: SVGGElement): SVGGElement {
+  const g = svgEl('g', { class: 'look look-mech' }, parent);
+  svgEl('rect', { x: -40, y: -50, width: 180, height: 195, rx: 18, fill: '#3b3f46', stroke: '#111', 'stroke-width': 5 }, g);
+  svgEl('rect', { x: -15, y: -30, width: 130, height: 45, rx: 8, fill: '#1c1e22' }, g);
+  for (const cx of [20, 80]) svgEl('circle', { cx, cy: -8, r: 12, fill: '#ff3b2f' }, g);
+  for (const x of [-25, 75]) svgEl('rect', { x, y: 30, width: 50, height: 100, rx: 6, fill: '#565b63', stroke: '#111', 'stroke-width': 3 }, g);
+  const t = svgEl('text', { x: 50, y: 150 - 18, 'text-anchor': 'middle', 'font-size': 15, 'font-weight': 900, fill: '#ffd54a', 'letter-spacing': 1 }, g);
+  t.textContent = 'MEGACHESSATRON';
+  svgEl('image', { href: `${BASE}sprites/mech.svg`, x: -50, y: -50, width: 200, height: 200 }, g);
+  return g;
+}
+
+/** The Golf Swing hint on a White queen: a pulsing gold outline and a golf club. */
+export function drawGolfHint(body: SVGGElement): void {
+  if (body.querySelector(':scope > .golf-hint')) return;
+  const g = svgEl('g', { class: 'golf-hint' }, body);
+  svgEl('circle', { cx: 50, cy: 52, r: 44, class: 'golf-ring' }, g);
+  svgEl('line', { x1: 80, y1: 18, x2: 92, y2: 84, stroke: '#ddd', 'stroke-width': 3.5, 'stroke-linecap': 'round' }, g);
+  svgEl('path', { d: 'M86 82 L100 80 L100 88 L88 89 Z', fill: '#c9ced6', stroke: '#333', 'stroke-width': 1.5 }, g);
+  svgEl('image', { href: `${BASE}sprites/golf-club.svg`, width: 100, height: 100 }, g);
 }

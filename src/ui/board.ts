@@ -5,7 +5,7 @@ import type { PlayerView, ViewMove, ViewPiece } from '../shared/view';
 import { htmlEl, svgEl } from './dom';
 import { pieceUrl } from './pieces';
 import { pickPromotion } from './promotion';
-import { decorate } from './pieceDecor';
+import { decorate, drawGolfHint } from './pieceDecor';
 import { drawCrater } from './sprites';
 import { bannerRank, drawBanner, drawPawnDecor, strikeSigns } from './strikeDecor';
 
@@ -21,6 +21,8 @@ export interface BoardCallbacks {
   onMove(move: ViewMove): void;
   /** An own piece that reacts instead of moving was selected (a striking pawn). */
   onPoke?(sq: Square): void;
+  /** The victim's queen was sent at the mech: the Golf Swing. */
+  onGolf?(): void;
 }
 
 /** Picking squares for an event (troller only): clicks pick instead of moving. */
@@ -55,6 +57,8 @@ export class Board {
   private readonly darkLayer: SVGGElement;
   private strikeKey = '';
   private darkKey = '';
+  private readonly floodLayer: SVGGElement;
+  private flooded = false;
   private readonly pieceLayer: SVGGElement;
   private readonly hintLayer: SVGGElement;
   /** Top layer for cutscene sprites and effects; may draw outside the board. */
@@ -82,6 +86,7 @@ export class Board {
     this.strikeLayer = svgEl('g', { class: 'strike' }, this.svg);
     this.glowLayer = svgEl('g', { class: 'glow' }, this.svg);
     this.drawLabels();
+    this.floodLayer = svgEl('g', { class: 'flood' }, this.svg);
     this.pieceLayer = svgEl('g', { class: 'pieces' }, this.svg);
     this.darkLayer = svgEl('g', { class: 'dark' }, this.svg);
     this.hintLayer = svgEl('g', { class: 'hints' }, this.svg);
@@ -101,7 +106,43 @@ export class Board {
     this.drawCraters(view.craters);
     this.drawStrike(view.effects.includes('strike'));
     this.drawDarkness(view.visible);
+    this.drawGolf();
+    if (view.result?.reason === 'urination') this.flood(true);
     this.drawHighlights();
+  }
+
+  /**
+   * The finale: the board fills with yellow liquid, the pieces float and spin
+   * slowly, and White's king sinks. It stays that way.
+   */
+  flood(animate: boolean): void {
+    if (!this.flooded) {
+      this.flooded = true;
+      const water = svgEl('rect', { x: 0, y: 0, width: SIZE, height: SIZE, class: 'flood-water' }, this.floodLayer);
+      if (animate) gsap.fromTo(water, { scale: 0, transformOrigin: '50% 50%' }, { scale: 1, duration: 3, ease: 'power1.out' });
+    }
+    let i = 0;
+    for (const [id, el] of this.pieceEls) {
+      const body = el.querySelector<SVGGElement>('.piece-body');
+      if (!body) continue;
+      const p = this.view?.pieces.find((x) => x.id === id);
+      gsap.killTweensOf(body);
+      if (p?.type === 'k' && p.color === 'w') {
+        gsap.to(body, { y: 34, opacity: 0.3, rotation: 18, transformOrigin: '50% 50%', duration: 4, ease: 'sine.in' });
+        continue;
+      }
+      const dir = i++ % 2 ? 1 : -1;
+      gsap.to(body, {
+        y: -7,
+        rotation: 14 * dir,
+        transformOrigin: '50% 50%',
+        duration: 2.2 + (i % 3) * 0.5,
+        delay: (i % 4) * 0.3,
+        repeat: -1,
+        yoyo: true,
+        ease: 'sine.inOut',
+      });
+    }
   }
 
   // ---- hooks for cutscenes and the troller's panel -------------------------
@@ -244,6 +285,7 @@ export class Board {
       const img = body.querySelector<SVGImageElement>(':scope > image')!;
       if (img.getAttribute('href') !== href) img.setAttribute('href', href);
       // A cutscene may have moved or faded the body; the view decides how it looks now.
+      if (this.flooded) continue; // the flood keeps them floating
       gsap.killTweensOf(body);
       gsap.set(body, { x: 0, y: 0, opacity: 1, scale: 1, scaleY: 1, skewX: 0 });
       this.setInverted(body, p.inverted);
@@ -257,6 +299,11 @@ export class Board {
       } else if (!gsap.isTweening(el)) {
         gsap.set(el, this.xy(p.square));
       }
+    }
+    // The mech is two squares wide: draw it beneath the pieces around it.
+    for (const p of pieces) {
+      const el = p.look === 'mech' ? this.pieceEls.get(p.id) : undefined;
+      if (el && this.pieceLayer.firstChild !== el) this.pieceLayer.insertBefore(el, this.pieceLayer.firstChild);
     }
     for (const [id, el] of this.pieceEls) {
       if (seen.has(id)) continue;
@@ -320,6 +367,25 @@ export class Board {
     }
   }
 
+  /** Gold outline and club on the queens that can swing at the mech. */
+  private drawGolf(): void {
+    const golf = this.view?.golf ?? null;
+    for (const el of this.pieceEls.values()) {
+      const body = el.querySelector<SVGGElement>('.piece-body');
+      const sq = el.dataset.square as Square;
+      const hint = body?.querySelector(':scope > .golf-hint');
+      if (golf?.queens.includes(sq)) {
+        if (body) drawGolfHint(body);
+      } else {
+        hint?.remove();
+      }
+    }
+  }
+
+  private isGolfQueen(sq: Square | null): boolean {
+    return sq !== null && (this.view?.golf?.queens.includes(sq) ?? false);
+  }
+
   private shake(id: PieceId): void {
     const el = this.pieceEls.get(id);
     if (!el) return;
@@ -373,6 +439,15 @@ export class Board {
       const { x, y } = this.xy(this.hover);
       svgEl('rect', { x: x + 3, y: y + 3, width: SQ - 6, height: SQ - 6, class: 'hl-hover' }, this.hintLayer);
     }
+    const golf = view.golf;
+    if (golf && this.isGolfQueen(this.selected)) {
+      const { x, y } = this.xy(golf.mech);
+      const cx = x + SQ / 2;
+      const cy = y + SQ / 2;
+      for (const [r, cls] of [[40, 'golf-target'], [26, 'golf-target'], [10, 'golf-target-dot']] as const) {
+        svgEl('circle', { cx, cy, r, class: cls }, this.hintLayer);
+      }
+    }
     if (this.selected) {
       const targets = new Set(this.movesFrom(this.selected).map((m) => m.to));
       for (const sq of targets) {
@@ -400,6 +475,11 @@ export class Board {
     e.preventDefault();
     if (this.pick) {
       if (this.pick.targets.includes(sq)) this.pick.onPick(sq);
+      return;
+    }
+    if (this.isGolfQueen(this.selected) && sq === this.view.golf?.mech) {
+      this.select(null);
+      this.callbacks.onGolf?.();
       return;
     }
 
@@ -466,6 +546,13 @@ export class Board {
       return;
     }
     const target = this.squareAtPoint(e.clientX, e.clientY);
+    if (target && this.isGolfQueen(d.from) && target === this.view?.golf?.mech) {
+      // Dropped on the mech: swing. The queen goes back to her square.
+      if (el) gsap.set(el, this.xy(d.from));
+      this.select(null);
+      this.callbacks.onGolf?.();
+      return;
+    }
     if (target && target !== d.from && this.movesFrom(d.from).some((m) => m.to === target)) {
       void this.tryMove(d.from, target, true);
     } else {
