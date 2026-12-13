@@ -761,3 +761,46 @@ button {
     transform: translateX(12px);
   }
 }
+
+/* ---- Sect area (Bishop Schism) ---- */
+
+.sect-area {
+  position: absolute;
+  right: calc(100% + 10px);
+  top: 50%;
+  transform: translateY(-50%);
+  width: clamp(70px, 11%, 110px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 6px;
+  background: #2a2724;
+  border: 1px solid #4a4540;
+  border-radius: 8px;
+  z-index: 3;
+}
+
+.sect-sign {
+  width: 100%;
+  padding: 6px 4px;
+  background: #fffdf5;
+  border: 2px solid #1c1b19;
+  border-radius: 3px;
+  color: #1c1b19;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.15;
+  text-align: center;
+}
+
+.sect-bishop {
+  width: 100%;
+}
+
+.sect-label {
+  color: var(--text-dim);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}

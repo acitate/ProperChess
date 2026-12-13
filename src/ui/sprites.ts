@@ -15,7 +15,11 @@ export type SpriteName =
   | 'pamphlet'
   | 'moon'
   | 'ushanka'
-  | 'pizza-box';
+  | 'pizza-box'
+  | 'disguise'
+  | 'sword'
+  | 'mouse'
+  | 'cutout-king';
 
 export interface SpriteStyle {
   width: number;

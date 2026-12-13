@@ -2,6 +2,13 @@ import { gsap } from 'gsap';
 import type { CutsceneDescriptor, CutsceneEventId, CutsceneParamsMap } from '../shared/events';
 import type { NarrationBar } from '../ui/narrationBar';
 import { airStrike } from './scripts/airStrike';
+import { bishopSchism } from './scripts/bishopSchism';
+import { cardboardHit } from './scripts/cardboardHit';
+import { cardboardKing } from './scripts/cardboardKing';
+import { horseRunsAway } from './scripts/horseRunsAway';
+import { spyReveal } from './scripts/spyReveal';
+import { spySoldier } from './scripts/spySoldier';
+import { wololo } from './scripts/wololo';
 import { christmasTruce } from './scripts/christmasTruce';
 import { lightsOut } from './scripts/lightsOut';
 import { pawnStrike } from './scripts/pawnStrike';
@@ -15,6 +22,13 @@ type Script<K extends CutsceneEventId> = (stage: Stage, params: CutsceneParamsMa
 /** Animation per event. An event without one still plays its narration. */
 const SCRIPTS: { [K in CutsceneEventId]?: Script<K> } = {
   rookInversion,
+  spySoldier,
+  spyReveal,
+  bishopSchism,
+  wololo,
+  cardboardKing,
+  cardboardHit,
+  horseRunsAway,
   christmasTruce,
   pawnStrike,
   lightsOut,

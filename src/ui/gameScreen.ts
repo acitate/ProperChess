@@ -12,6 +12,7 @@ import { NarrationBar } from './narrationBar';
 import { PIECE_VALUE } from './pieces';
 import { PlayerCard } from './playerCard';
 import { ResultModal } from './resultModal';
+import { SectArea } from './sectArea';
 
 export interface GameScreenHandlers {
   onMove(move: ViewMove): void;
@@ -42,6 +43,7 @@ export class GameScreen {
   readonly board: Board;
   readonly narration: NarrationBar;
   private readonly effects: Effects;
+  private readonly sect = new SectArea();
   private readonly topCard: PlayerCard;
   private readonly bottomCard: PlayerCard;
   private readonly moveList: MoveList;
@@ -75,6 +77,7 @@ export class GameScreen {
     });
     boardWrap.appendChild(this.board.el);
     this.effects = new Effects(this.el, boardWrap, this.board, options.audio ?? true);
+    boardWrap.appendChild(this.sect.el);
     this.modal = new ResultModal();
     boardWrap.appendChild(this.modal.el);
     this.bottomCard = new PlayerCard(you);
@@ -133,7 +136,8 @@ export class GameScreen {
         continue;
       }
       this.setBusy(true);
-      await playCutscene(update.cutscene, { board: this.board, effects: this.effects }, this.narration, () =>
+      const stage = { board: this.board, effects: this.effects, nextView: update.view };
+      await playCutscene(update.cutscene, stage, this.narration, () =>
         this.render(update.view),
       );
       onCutsceneDone?.();
@@ -154,6 +158,7 @@ export class GameScreen {
     this.receivedAt = performance.now();
     this.board.render(view);
     this.effects.update(view);
+    this.sect.update(view.sect);
     this.moveList.render(view.moveList);
 
     const you = this.you;

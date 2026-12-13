@@ -29,7 +29,7 @@ export function hrPromotion(stage: Stage, p: CutsceneParamsMap['hrPromotion']): 
   const flash = svgEl('circle', { cx, cy, r: 60, fill: '#ffffff', opacity: 0 }, fx);
   tl.fromTo(flash, { opacity: 0.9 }, { opacity: 0, duration: 0.5 }, slamAt);
   tl.call(
-    () => stage.board.pieceBody(p.pieceId)?.querySelector('image')?.setAttribute('href', pieceUrl('b', 'q')),
+    () => stage.board.pieceBody(p.pieceId)?.querySelector(':scope > image')?.setAttribute('href', pieceUrl('b', 'q')),
     [],
     slamAt,
   );

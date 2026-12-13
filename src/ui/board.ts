@@ -5,6 +5,7 @@ import type { PlayerView, ViewMove, ViewPiece } from '../shared/view';
 import { htmlEl, svgEl } from './dom';
 import { pieceUrl } from './pieces';
 import { pickPromotion } from './promotion';
+import { decorate } from './pieceDecor';
 import { drawCrater } from './sprites';
 import { bannerRank, drawBanner, drawPawnDecor, strikeSigns } from './strikeDecor';
 
@@ -125,6 +126,14 @@ export class Board {
     this.drawStrike(on);
   }
 
+  /** Draw a piece the way `p` shows it (art, look, badge) ahead of the next view. */
+  restyle(id: PieceId, p: Pick<ViewPiece, 'color' | 'type' | 'look' | 'badge'>): void {
+    const body = this.pieceBody(id);
+    if (!body) return;
+    body.querySelector(':scope > image')?.setAttribute('href', pieceUrl(p.color, p.type));
+    decorate(body, p);
+  }
+
   /** Ignore all input (while a cutscene plays). */
   setLocked(locked: boolean): void {
     this.locked = locked;
@@ -227,16 +236,19 @@ export class Board {
         this.pieceEls.set(p.id, el);
         gsap.set(el, this.xy(p.square));
         this.setInverted(body, p.inverted);
+        decorate(body, p);
         if (fadeIn) gsap.fromTo(el, { opacity: 0 }, { opacity: 1, duration: MOVE_TIME });
         continue;
       }
       const body = el.querySelector<SVGGElement>('.piece-body')!;
-      const img = body.querySelector('image')!;
+      const img = body.querySelector<SVGImageElement>(':scope > image')!;
       if (img.getAttribute('href') !== href) img.setAttribute('href', href);
       // A cutscene may have moved or faded the body; the view decides how it looks now.
       gsap.killTweensOf(body);
-      gsap.set(body, { x: 0, y: 0, opacity: 1, scale: 1 });
+      gsap.set(body, { x: 0, y: 0, opacity: 1, scale: 1, scaleY: 1, skewX: 0 });
       this.setInverted(body, p.inverted);
+      decorate(body, p);
+      for (const part of body.querySelectorAll(':scope > .look, :scope > .badge')) gsap.set(part, { clearProps: 'all' });
       if (this.drag?.id === p.id) continue;
       if (el.dataset.square !== p.square) {
         el.dataset.square = p.square;
