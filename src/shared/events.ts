@@ -62,6 +62,12 @@ export interface CutsceneParamsMap {
   spyReveal: { square: Square; pieceId: PieceId };
   /** White captured the cardboard king: the cutout falls flat. */
   cardboardHit: { square: Square; pieceId: PieceId };
+  /** Three pawns join the anchor, which becomes the mech. */
+  megachessatron: { anchor: Square; anchorId: PieceId; parts: { square: Square; pieceId: PieceId }[] };
+  /** White's queen swings at the mech and sends it out of the window. */
+  golfSwing: { queen: Square; queenId: PieceId; mech: Square; mechId: PieceId };
+  /** The finale: the board floods; White's king (if any) sinks. */
+  finale: { kingId: PieceId | null };
 }
 
 export type CutsceneEventId = keyof CutsceneParamsMap;

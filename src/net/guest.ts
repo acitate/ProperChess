@@ -79,6 +79,11 @@ export class GuestSession {
     this.send({ type: 'resign' });
   }
 
+  /** Swing at the mech with the queen. */
+  golfSwing(): void {
+    this.send({ type: 'golfSwing' });
+  }
+
   /** The victim selected a reacting piece. */
   poke(square: Square): void {
     this.send({ type: 'poke', square });

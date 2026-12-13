@@ -20,6 +20,8 @@ export type GuestMessage =
   | { type: 'hello'; v: number; guest: string }
   | ({ type: 'move'; v: number } & ViewMove)
   | { type: 'resign'; v: number }
+  /** The victim swings at the mech with the queen. */
+  | { type: 'golfSwing'; v: number }
   /** The victim selected a piece that reacts (a striking pawn). */
   | { type: 'poke'; v: number; square: Square }
   /** The guest finished the cutscene of the update with this seq. */
@@ -66,6 +68,8 @@ export function parseGuestMessage(raw: unknown): GuestMessage | null {
       return { type: 'hello', v: m.v, guest: m.guest };
     case 'resign':
       return { type: 'resign', v: m.v };
+    case 'golfSwing':
+      return { type: 'golfSwing', v: m.v };
     case 'poke':
       if (!isSquare(m.square)) return null;
       return { type: 'poke', v: m.v, square: m.square };

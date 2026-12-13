@@ -2,8 +2,9 @@ import type { Chess } from 'chess.js';
 import type { GameResult } from '../shared/types';
 import { otherColor } from '../shared/types';
 import type { GameState } from './state';
-import { chessFor, legalMoves } from './rules';
-import type { EngineMove } from './rules';
+import { canAct } from './modifiers';
+import type { MoveSet } from './modifiers';
+import { chessFor, moveSet } from './rules';
 
 /**
  * Decide whether the game is over in the current position. Checkmate and
@@ -14,9 +15,10 @@ import type { EngineMove } from './rules';
 export function evaluateEnd(
   s: GameState,
   chess: Chess = chessFor(s),
-  moves: readonly EngineMove[] = legalMoves(s, chess),
+  set: MoveSet = moveSet(s, chess),
 ): GameResult | null {
-  if (moves.length === 0) {
+  // The Golf Swing counts as a legal move here.
+  if (!canAct(set)) {
     return chess.inCheck()
       ? { winner: otherColor(s.turn), reason: 'checkmate' }
       : { winner: null, reason: 'stalemate' };

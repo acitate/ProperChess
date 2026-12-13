@@ -2,10 +2,10 @@ import { Chess } from 'chess.js';
 import type { Square as ChessSquare } from 'chess.js';
 import type { PieceId, PromotionType, Square } from '../shared/types';
 import { toFen, placementOf, castlingOf } from './fen';
-import { pieceAt } from './state';
+import { cloneState, pieceAt, piecesOf, removePiece } from './state';
 import type { GameState } from './state';
-import { restrictMoves } from './modifiers';
-import type { MoveSet } from './modifiers';
+import { canAct, restrictMoves } from './modifiers';
+import type { GolfSwing, MoveSet } from './modifiers';
 import { stripSuffix } from './notation';
 
 /** A legal normal move, as the engine sees it. */
@@ -21,6 +21,8 @@ export interface EngineMove {
   flags: string;
   /** SAN without check suffix. */
   san: string;
+  /** chess.js says the move gives check (it does not know the mech rules). */
+  givesCheck: boolean;
 }
 
 export interface MoveRequest {
@@ -42,10 +44,61 @@ export function legalMoves(s: GameState, chess: Chess = chessFor(s)): EngineMove
   return moveSet(s, chess).legal;
 }
 
-/** Legal moves plus what the modifiers refuse or react to (see modifiers.ts). */
+/**
+ * Everything the side to move may do: chess.js's moves, minus captures of
+ * the mech (White can never take it) and minus Black moves that would mate
+ * with the mech among the checkers while White has a queen; then the
+ * modifiers; plus the Golf Swing.
+ */
 export function moveSet(s: GameState, chess: Chess = chessFor(s)): MoveSet {
-  if (s.result) return { legal: [], refused: [], reactions: [] };
-  return restrictMoves(s, chessMoves(s, chess));
+  if (s.result) return { legal: [], refused: [], reactions: [], golf: null };
+  let all = chessMoves(s, chess);
+  if (s.mech) {
+    if (s.turn === 'w') all = all.filter((m) => m.capturedId !== s.mech);
+    else if (piecesOf(s, 'w', 'q').length > 0) all = all.filter((m) => !(m.givesCheck && matesWithMech(s, m)));
+  }
+  return restrictMoves(s, all, golfSwing(s));
+}
+
+/** The Golf Swing for White right now, or null: needs the mech, a White queen, and a safe king afterwards. */
+export function golfSwing(s: GameState): GolfSwing | null {
+  if (s.turn !== 'w' || !s.mech || s.result) return null;
+  const mech = s.pieces[s.mech];
+  const queens = piecesOf(s, 'w', 'q').map((q) => q.square);
+  const king = piecesOf(s, 'w', 'k')[0];
+  if (!mech || queens.length === 0 || !king) return null;
+  const without = cloneState(s);
+  removePiece(without, mech.id);
+  if (isAttacked(without, king.square, 'b')) return null;
+  return { mech: mech.square, queens };
+}
+
+/** Would this Black move checkmate White with the mech among the pieces giving check? */
+function matesWithMech(s: GameState, m: EngineMove): boolean {
+  const after = simulate(s, m);
+  const king = piecesOf(after, 'w', 'k')[0];
+  const mech = after.mech ? after.pieces[after.mech] : undefined;
+  if (!king || !mech) return false;
+  const chess = chessFor(after);
+  if (!chess.attackers(king.square as ChessSquare, 'b').includes(mech.square as ChessSquare)) return false;
+  return !canAct(moveSet(after, chess));
+}
+
+/** The position after a move, with only what move generation needs (no clocks, notation or narration). */
+export function simulate(s: GameState, m: EngineMove): GameState {
+  const next = cloneState(s);
+  if (m.capturedId) removePiece(next, m.capturedId);
+  const mover = next.pieces[m.pieceId]!;
+  mover.square = m.to;
+  if (m.promotion) mover.type = m.promotion;
+  if (m.flags.includes('k') || m.flags.includes('q')) {
+    const rank = m.from[1];
+    const [from, to] = m.flags.includes('k') ? [`h${rank}`, `f${rank}`] : [`a${rank}`, `d${rank}`];
+    pieceAt(next, from as Square)!.square = to as Square;
+  }
+  next.epSquare = m.flags.includes('b') ? (`${m.from[0]}${(Number(m.from[1]) + Number(m.to[1])) / 2}` as Square) : null;
+  next.turn = s.turn === 'w' ? 'b' : 'w';
+  return next;
 }
 
 /** Every move chess.js allows, before any modifier. */
@@ -61,6 +114,7 @@ export function chessMoves(s: GameState, chess: Chess = chessFor(s)): EngineMove
       pieceId: mover.id,
       flags: m.flags,
       san: stripSuffix(m.san),
+      givesCheck: /[+#]$/.test(m.san),
     };
     if (m.promotion) move.promotion = m.promotion as PromotionType;
     if (m.flags.includes('e')) {

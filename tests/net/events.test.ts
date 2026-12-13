@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { stateFromSetup } from '../../src/engine/setup';
+import type { SetupFlags } from '../../src/engine/setup';
 import { GuestSession } from '../../src/net/guest';
 import type { GuestUpdate } from '../../src/net/guest';
 import { HostSession } from '../../src/net/host';
@@ -11,9 +12,9 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
 const PLAYERS = { w: { label: 'White', rating: 1200 }, b: { label: 'Black', rating: 1300 } };
 const MID = 'r3k2r/ppp2ppp/2nqbn2/3pp3/3PP3/2NQBN2/PPP2PPP/R3K2R b KQkq - 4 10';
 
-function setup(fen = MID) {
+function setup(fen = MID, flags: SetupFlags = {}) {
   let now = 1000;
-  const host = new HostSession({ state: stateFromSetup(fen), now: () => now, players: PLAYERS });
+  const host = new HostSession({ state: stateFromSetup(fen, flags), now: () => now, players: PLAYERS });
   const [ht, gt] = createLoopbackPair();
   host.attachGuest(ht);
   const guest = new GuestSession(gt, 'guest0001');
@@ -34,6 +35,7 @@ describe('events over the connection', () => {
       'rookInversion',
       'spySoldier',
       'christmasTruce',
+      'megachessatron',
       'cardboardKing',
       'horseRunsAway',
       'pawnStrike',
@@ -147,5 +149,40 @@ describe('events over the connection', () => {
     await flush();
     expect(guestHeard).toEqual([['strike_click']]);
     expect(hostHeard).toEqual([['strike_click']]);
+  });
+
+  it('plays the Golf Swing the guest asks for, and refuses it when unavailable', async () => {
+    const { host, guest, guestUpdates, rejects } = setup('4k3/8/8/8/8/Q7/6PP/4q2K w - - 0 20', { mech: 'e1' });
+    await flush();
+    expect(guestUpdates.at(-1)!.view.golf).toEqual({ mech: 'e1', queens: ['a3'] });
+    guest.golfSwing();
+    await flush();
+    const u = guestUpdates.at(-1)!;
+    expect(u.cutscene).toMatchObject({ eventId: 'golfSwing', clips: ['golf_1', 'golf_2'] });
+    expect(u.view.moveList.at(-1)!.text).toBe('Golf Swing (e1)');
+    expect(host.gameState.mech).toBeNull();
+    guest.cutsceneDone(u.seq);
+    host.move({ from: 'e8', to: 'd8' });
+    await flush();
+    guest.golfSwing();
+    await flush();
+    expect(rejects).toEqual(['illegal']);
+  });
+
+  it('offers the finale at the threshold and ends the game with it', async () => {
+    const { host, guestUpdates } = setup(MID, { finaleThreshold: 1 });
+    await flush();
+    expect(host.finaleAvailable()).toBe(false);
+    host.useEvent('airStrike', ['d3']);
+    await flush();
+    expect(host.finaleAvailable()).toBe(false); // White to move
+    const s = host.gameState;
+    host.loadState({ ...s, turn: 'b' });
+    expect(host.finaleAvailable()).toBe(true);
+    expect(host.useFinale()).toBe(true);
+    await flush();
+    const u = guestUpdates.at(-1)!;
+    expect(u.view.result).toEqual({ winner: 'b', reason: 'urination' });
+    expect(u.cutscene).toMatchObject({ eventId: 'finale', clips: ['finale_1', 'finale_2', 'finale_3', 'finale_4'] });
   });
 });

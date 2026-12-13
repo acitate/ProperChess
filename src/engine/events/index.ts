@@ -5,7 +5,8 @@ import { switchTo } from '../clocks';
 import { dropUnsupportedCastlingRights } from '../game';
 import { evaluateEnd } from '../gameEnd';
 import { entry } from '../notation';
-import { chessFor, isAttacked, legalMoves, positionKey } from '../rules';
+import { canAct } from '../modifiers';
+import { chessFor, isAttacked, moveSet, positionKey } from '../rules';
 import { cloneState, piecesOf } from '../state';
 import type { GameState } from '../state';
 import { airStrike } from './airStrike';
@@ -18,6 +19,7 @@ import { christmasTruce } from './christmasTruce';
 import { lightsOut } from './lightsOut';
 import { pawnStrike } from './pawnStrike';
 import { hrPromotion } from './hrPromotion';
+import { megachessatron } from './megachessatron';
 import { queenInsurance } from './queenInsurance';
 import { rookInversion } from './rookInversion';
 import type { EventDef } from './types';
@@ -29,6 +31,7 @@ const DEFS: readonly EventDef[] = [
   bishopSchism,
   wololo,
   christmasTruce,
+  megachessatron,
   cardboardKing,
   horseRunsAway,
   pawnStrike,
@@ -104,13 +107,38 @@ export function nextTargets(
   picked: readonly Square[],
   opts: EventOptions = {},
 ): Square[] {
+  const def = BY_ID.get(id);
+  if (!def) return [];
+  const k = def.unorderedFrom ?? Infinity;
   const out = new Set<Square>();
   for (const input of validInputs(s, id, opts)) {
-    if (input.length > picked.length && picked.every((sq, i) => input[i] === sq)) {
-      out.add(input[picked.length]!);
-    }
+    if (input.length <= picked.length) continue;
+    const ordered = picked.slice(0, k).every((sq, i) => input[i] === sq);
+    const rest = input.slice(k);
+    if (!ordered || !picked.slice(k).every((sq) => rest.includes(sq))) continue;
+    if (picked.length < k) out.add(input[picked.length]!);
+    else for (const sq of rest) if (!picked.includes(sq)) out.add(sq);
   }
   return [...out];
+}
+
+/** Whether the squares picked so far make a complete, valid input. */
+export function isCompleteInput(
+  s: GameState,
+  id: EventId,
+  picked: readonly Square[],
+  opts: EventOptions = {},
+): boolean {
+  const def = BY_ID.get(id);
+  if (!def) return false;
+  const key = canonical(def, picked);
+  return validInputs(s, id, opts).some((input) => canonical(def, input) === key);
+}
+
+/** An input as a comparable key; picks that are a set are sorted. */
+function canonical(def: EventDef, input: readonly Square[]): string {
+  const k = def.unorderedFrom ?? input.length;
+  return [...input.slice(0, k), ...[...input.slice(k)].sort()].join(',');
 }
 
 /** Use an event in place of Black's move. Returns null if it is not allowed. */
@@ -123,10 +151,7 @@ export function applyEvent(
 ): EventOutcome | null {
   const def = BY_ID.get(id);
   if (!def) return null;
-  const allowed = validInputs(s, id, opts).some(
-    (cand) => cand.length === input.length && cand.every((sq, i) => sq === input[i]),
-  );
-  if (!allowed) return null;
+  if (!isCompleteInput(s, id, input, opts)) return null;
 
   const next = afterEvent(s, def, input);
   const clips = def.clips(s, input);
@@ -156,9 +181,9 @@ function afterEvent(s: GameState, def: EventDef, input: readonly Square[]): Game
     return next;
   }
   const chess = chessFor(next);
-  const moves = legalMoves(next, chess);
-  next.repetition = [positionKey(next, moves)];
-  next.result = evaluateEnd(next, chess, moves);
+  const set = moveSet(next, chess);
+  next.repetition = [positionKey(next, set.legal)];
+  next.result = evaluateEnd(next, chess, set);
   return next;
 }
 
@@ -174,5 +199,5 @@ export function isValidAfterEvent(next: GameState): boolean {
   if (isAttacked(next, bk[0]!.square, 'w', chess)) return false;
   // Count White's moves even if the event ended the game another way (e.g.
   // insufficient material): only checkmate and stalemate are ruled out.
-  return legalMoves({ ...next, result: null }, chess).length > 0;
+  return canAct(moveSet({ ...next, result: null }, chess));
 }

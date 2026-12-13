@@ -36,26 +36,39 @@ export interface MoveSet {
   refused: EngineMove[];
   /** Squares of striking pawns: selecting one shows no moves and plays a line. */
   reactions: Square[];
+  /** The Golf Swing, when White may use it now: the mech's square and White's queens. */
+  golf: GolfSwing | null;
+}
+
+export interface GolfSwing {
+  mech: Square;
+  queens: Square[];
+}
+
+/** Whether the side to move has anything to do: a move or the Golf Swing. */
+export function canAct(set: MoveSet): boolean {
+  return set.legal.length > 0 || set.golf !== null;
 }
 
 /**
  * Apply the active modifiers to White's moves. If nothing would be left,
  * every modifier is lifted for this turn (the turn still counts).
  */
-export function restrictMoves(s: GameState, all: EngineMove[]): MoveSet {
+export function restrictMoves(s: GameState, all: EngineMove[], golf: GolfSwing | null = null): MoveSet {
   const truce = hasModifier(s, 'truce');
   const strike = hasModifier(s, 'strike');
-  if (s.turn !== 'w' || (!truce && !strike)) return { legal: all, refused: [], reactions: [] };
+  if (s.turn !== 'w' || (!truce && !strike)) return { legal: all, refused: [], reactions: [], golf };
 
   const isPawnMove = (m: EngineMove) => pieceAt(s, m.from)?.type === 'p';
   const isCapture = (m: EngineMove) => m.capturedId !== undefined;
   const legal = all.filter((m) => !(strike && isPawnMove(m)) && !(truce && isCapture(m)));
-  if (legal.length === 0) return { legal: all, refused: [], reactions: [] };
+  // The Golf Swing is not a capture and not a pawn move: it stays allowed, and counts.
+  if (legal.length === 0 && !golf) return { legal: all, refused: [], reactions: [], golf };
 
   // A striking pawn shows no moves at all, so its captures are not "refused".
   const refused = truce ? all.filter((m) => isCapture(m) && !(strike && isPawnMove(m))) : [];
   const reactions = strike ? piecesOf(s, 'w', 'p').map((p) => p.square) : [];
-  return { legal, refused, reactions };
+  return { legal, refused, reactions, golf };
 }
 
 /**

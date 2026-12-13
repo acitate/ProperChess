@@ -7,7 +7,7 @@ import { evaluateEnd } from './gameEnd';
 import { countVictimTurn, hasModifier } from './modifiers';
 import { narrateMove } from './narration';
 import { entry, withSuffix } from './notation';
-import { chessFor, findMove, legalMoves, positionKey } from './rules';
+import { chessFor, findMove, legalMoves, moveSet, positionKey } from './rules';
 import type { EngineMove, MoveRequest } from './rules';
 import { cloneState, pieceAt, removePiece } from './state';
 import type { GameState } from './state';
@@ -100,9 +100,9 @@ export function applyMove(s: GameState, req: MoveRequest, now: number): MoveOutc
   }
 
   const chess = chessFor(next);
-  const nextMoves = legalMoves(next, chess);
-  next.repetition = [...s.repetition, positionKey(next, nextMoves)];
-  next.result = evaluateEnd(next, chess, nextMoves);
+  const nextSet = moveSet(next, chess);
+  next.repetition = [...s.repetition, positionKey(next, nextSet.legal)];
+  next.result = evaluateEnd(next, chess, nextSet);
 
   const check = chess.inCheck();
   const mate = next.result?.reason === 'checkmate';
@@ -158,4 +158,48 @@ export function dropUnsupportedCastlingRights(s: GameState): void {
       if (!rook || rook.type !== 'r' || rook.color !== c) s.castling[c][side] = false;
     }
   }
+}
+
+export interface GolfOutcome {
+  state: GameState;
+  clips: ClipId[];
+  cutscene: (viewer: Color) => CutsceneDescriptor;
+}
+
+/**
+ * The victim's Golf Swing: White's queen sends the mech off the board. It
+ * uses White's turn, is not a capture, and the queen stays where she is.
+ */
+export function applyGolfSwing(s: GameState, now: number): GolfOutcome | null {
+  const golf = moveSet(s).golf;
+  if (!golf || !s.mech) return null;
+  const mechId = s.mech;
+  const queen = nearest(golf.queens, golf.mech);
+  const next = cloneState(s);
+  removePiece(next, mechId);
+  next.epSquare = null;
+  // A piece left the board for good: like an event, no position can repeat.
+  next.halfmoveClock = 0;
+  next.turn = 'b';
+  next.lastAction = [golf.mech];
+  const clips: ClipId[] = ['golf_1', 'golf_2', ...countVictimTurn(next)];
+
+  const chess = chessFor(next);
+  const set = moveSet(next, chess);
+  next.repetition = [positionKey(next, set.legal)];
+  next.result = evaluateEnd(next, chess, set);
+  next.moveList = [...s.moveList, entry(s.fullmoveNumber, 'w', `Golf Swing (${golf.mech})`)];
+  next.clocks = switchTo(next.clocks, next.result ? null : next.turn, now);
+
+  const descriptor: CutsceneDescriptor = {
+    eventId: 'golfSwing',
+    params: { queen, queenId: pieceAt(s, queen)!.id, mech: golf.mech, mechId },
+    clips,
+  };
+  return { state: next, clips, cutscene: () => descriptor };
+}
+
+function nearest(squares: readonly Square[], to: Square): Square {
+  const d = (a: Square) => Math.max(Math.abs(a.charCodeAt(0) - to.charCodeAt(0)), Math.abs(Number(a[1]) - Number(to[1])));
+  return [...squares].sort((a, b) => d(a) - d(b))[0]!;
 }

@@ -33,11 +33,13 @@ export function projectView(
   let legal: ViewMove[] = [];
   let refused: ViewMove[] = [];
   let reactions: Square[] = [];
+  let golf: PlayerView['golf'] = null;
   if (!s.result && s.turn === viewer) {
     const set = moveSet(s, chess);
     legal = set.legal.map(toView);
     refused = set.refused.map(toView);
     reactions = [...set.reactions];
+    if (set.golf) golf = { mech: set.golf.mech, queens: [...set.golf.queens] };
   }
   const effects: EffectKind[] = s.modifiers
     .filter((m) => m.turnsLeft > 0 && (m.kind !== 'outage' || viewer === 'w'))
@@ -60,6 +62,7 @@ export function projectView(
     legalMoves: legal,
     refusedMoves: refused,
     reactions,
+    golf,
     effects,
     visible,
     // In the dark the victim does not see where Black's last action was.
@@ -94,7 +97,7 @@ function viewPiece(s: GameState, p: Piece, viewer: Color): ViewPiece {
     color: p.color,
     square: p.square,
     inverted: s.inverted.includes(p.id),
-    look: s.swords.includes(p.id) ? 'sword' : null,
+    look: s.mech === p.id ? 'mech' : s.swords.includes(p.id) ? 'sword' : null,
     badge: null,
   };
   if (!disguise) return v;

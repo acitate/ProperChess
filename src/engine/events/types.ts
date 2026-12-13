@@ -12,6 +12,8 @@ export interface EventDef {
   id: EventId;
   /** Prompt for each square the troller picks; empty for events without input. */
   steps: readonly string[];
+  /** Picks from this index on are a set: they may be picked in any order (Megachessatron's parts). */
+  unorderedFrom?: number;
   /** May be used again (Rook Inversion: once per rook). */
   repeatable?: boolean;
   /** The event's own conditions that do not depend on the input (move number, ...). */

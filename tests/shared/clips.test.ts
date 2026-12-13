@@ -22,7 +22,7 @@ describe('clip manifest', () => {
 
   it('every event refers only to existing clips', () => {
     // A position where every implemented event is available.
-    const s = stateFromSetup('r1b1kb1r/8/8/3p4/1P1P4/1pN5/P6P/4K2R b - - 0 12', { originalQueenCaptured: true });
+    const s = stateFromSetup('r1b1kb1r/p5pp/8/3p4/1P1P4/1pN5/P6P/4K2R b - - 0 12', { originalQueenCaptured: true });
     for (const id of IMPLEMENTED_EVENTS) {
       const [input] = validInputs(s, id);
       expect(input, id).toBeDefined();

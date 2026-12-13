@@ -20,7 +20,7 @@ export interface ViewPiece {
    * Extra art the viewer sees on the piece: the spy's mustache and glasses
    * (on the victim's screen), or the former knight's sword.
    */
-  look: 'spy' | 'sword' | null;
+  look: 'spy' | 'sword' | 'mech' | null;
   /** Troller only: a small badge on a disguised piece. Always null for the victim. */
   badge: 'spy' | 'cardboard' | null;
 }
@@ -61,6 +61,8 @@ export interface PlayerView {
   refusedMoves: ViewMove[];
   /** Own pieces that react when selected instead of showing moves (striking pawns). */
   reactions: Square[];
+  /** The Golf Swing, when the viewer may use it now: White's queens and the mech's square. */
+  golf: { mech: Square; queens: Square[] } | null;
   /** Ongoing effects to draw. */
   effects: EffectKind[];
   /** Squares the viewer can see, or null for the whole board (Lights Out hides the rest). */
@@ -87,6 +89,7 @@ export const PLAYER_VIEW_KEYS = [
   'clocks',
   'craters',
   'effects',
+  'golf',
   'lastAction',
   'legalMoves',
   'missing',

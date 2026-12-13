@@ -17,6 +17,9 @@ export interface SetupFlags {
   usedEvents?: Partial<Record<EventId, number>>;
   originalQueenCaptured?: boolean;
   playedClips?: ClipId[];
+  /** Square of the mech (a Black queen there). */
+  mech?: Square;
+  finaleThreshold?: number;
 }
 
 export function stateFromSetup(fen: string, flags: SetupFlags = {}): GameState {
@@ -33,6 +36,13 @@ export function stateFromSetup(fen: string, flags: SetupFlags = {}): GameState {
     s.originalQueenCaptured = true;
   }
   s.playedClips.clips = [...(flags.playedClips ?? [])];
+  if (flags.mech) {
+    const m = pieceAt(s, flags.mech);
+    if (!m || m.type !== 'q' || m.color !== 'b') throw new Error(`The mech must be a Black queen (${flags.mech})`);
+    s.mech = m.id;
+    if (s.originalQueen === m.id) s.originalQueen = null;
+  }
+  if (flags.finaleThreshold !== undefined) s.settings.finaleThreshold = flags.finaleThreshold;
   return s;
 }
 
@@ -65,6 +75,15 @@ export function parseSetupFlags(text: string): SetupFlags {
     }
   }
   if (r.originalQueenCaptured !== undefined) flags.originalQueenCaptured = r.originalQueenCaptured === true;
+  if (r.mech !== undefined) {
+    if (!isSquare(r.mech)) throw new Error('mech must be a square');
+    flags.mech = r.mech;
+  }
+  if (r.finaleThreshold !== undefined) {
+    const n = r.finaleThreshold;
+    if (typeof n !== 'number' || !Number.isInteger(n) || n < 0 || n > 13) throw new Error('finaleThreshold: 0 to 13');
+    flags.finaleThreshold = n;
+  }
   if (r.playedClips !== undefined) {
     if (!Array.isArray(r.playedClips) || !r.playedClips.every(isClipId)) {
       throw new Error('playedClips must be a list of clip ids');

@@ -3,11 +3,12 @@ import {
   availableEvents,
   distinctEventsUsed,
   eventDef,
+  isCompleteInput,
   nextTargets,
-  validInputs,
 } from '../engine/events';
 import type { EventOptions } from '../engine/events';
-import { applyMove, resign, startGame } from '../engine/game';
+import { applyFinale, finaleAvailable } from '../engine/events/finale';
+import { applyGolfSwing, applyMove, resign, startGame } from '../engine/game';
 import { projectView } from '../engine/projection';
 import { findMove, moveSet } from '../engine/rules';
 import { createInitialState } from '../engine/state';
@@ -171,9 +172,7 @@ export class HostSession {
 
   /** Whether the input picked so far is complete for this event. */
   isCompleteInput(id: EventId, picked: readonly Square[], opts: EventOptions = {}): boolean {
-    return validInputs(this.state, id, opts).some(
-      (input) => input.length === picked.length && input.every((sq, i) => sq === picked[i]),
-    );
+    return isCompleteInput(this.state, id, picked, opts);
   }
 
   /** Distinct event types used so far (for the finale threshold). */
@@ -185,6 +184,25 @@ export class HostSession {
   useEvent(id: EventId, input: readonly Square[], opts: EventOptions = {}): boolean {
     if (this.state.turn !== HOST_COLOR || !this.started) return false;
     const out = applyEvent(this.state, id, input, this.now(), opts);
+    if (!out) return false;
+    this.commit(out.state, { cutscene: out.cutscene });
+    return true;
+  }
+
+  /** Whether the troller may end the game with the finale now. */
+  finaleAvailable(): boolean {
+    return this.started && finaleAvailable(this.state);
+  }
+
+  /** The finale threshold set in the lobby. */
+  get finaleThreshold(): number {
+    return this.state.settings.finaleThreshold;
+  }
+
+  /** End the game with the finale. Returns false if it is not available. */
+  useFinale(): boolean {
+    if (!this.finaleAvailable()) return false;
+    const out = applyFinale(this.state, this.now());
     if (!out) return false;
     this.commit(out.state, { cutscene: out.cutscene });
     return true;
@@ -246,6 +264,15 @@ export class HostSession {
 
   private handleGuestMessage(t: Transport, msg: Exclude<GuestMessage, { type: 'hello' }>): void {
     switch (msg.type) {
+      case 'golfSwing': {
+        if (this.state.result) return this.reject(t, 'game-over');
+        if (this.state.turn !== GUEST_COLOR) return this.reject(t, 'not-your-turn');
+        if (this.awaiting && this.now() < this.awaiting.until) return this.reject(t, 'busy');
+        const out = applyGolfSwing(this.state, this.now());
+        if (!out) return this.reject(t, 'illegal');
+        this.commit(out.state, { cutscene: out.cutscene });
+        return;
+      }
       case 'poke': {
         // A striking pawn was selected: it refuses, once per turn out loud.
         const s = this.state;
