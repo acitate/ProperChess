@@ -16,6 +16,13 @@ export interface ViewPiece {
   square: Square;
   /** Drawn upside down (Rook Inversion). */
   inverted: boolean;
+  /**
+   * Extra art the viewer sees on the piece: the spy's mustache and glasses
+   * (on the victim's screen), or the former knight's sword.
+   */
+  look: 'spy' | 'sword' | null;
+  /** Troller only: a small badge on a disguised piece. Always null for the victim. */
+  badge: 'spy' | 'cardboard' | null;
 }
 
 export interface ViewMove {
@@ -58,9 +65,11 @@ export interface PlayerView {
   effects: EffectKind[];
   /** Squares the viewer can see, or null for the whole board (Lights Out hides the rest). */
   visible: Square[] | null;
+  /** The bishop that left in the Bishop Schism, standing in the Sect area; null if none. */
+  sect: 'light' | 'dark' | null;
   lastAction: Square[];
-  /** Square of the king in check, if any. */
-  check: Square | null;
+  /** Squares with the red check glow: a king in check (and, for the victim, an attacked cardboard king). */
+  checks: Square[];
   moveList: MoveEntry[];
   /** Clock values at the moment the view was built. */
   clocks: ViewClocks;
@@ -74,7 +83,7 @@ export interface PlayerView {
 
 /** Keys of PlayerView, used to check that projections carry nothing extra. */
 export const PLAYER_VIEW_KEYS = [
-  'check',
+  'checks',
   'clocks',
   'craters',
   'effects',
@@ -87,9 +96,10 @@ export const PLAYER_VIEW_KEYS = [
   'reactions',
   'refusedMoves',
   'result',
+  'sect',
   'turn',
   'visible',
   'you',
 ] as const satisfies readonly (keyof PlayerView)[];
 
-export const VIEW_PIECE_KEYS = ['color', 'id', 'inverted', 'square', 'type'] as const satisfies readonly (keyof ViewPiece)[];
+export const VIEW_PIECE_KEYS = ['badge', 'color', 'id', 'inverted', 'look', 'square', 'type'] as const satisfies readonly (keyof ViewPiece)[];

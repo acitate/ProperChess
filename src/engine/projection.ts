@@ -3,10 +3,10 @@ import { ALL_SQUARES, FILES, fileOf, rankOf } from '../shared/types';
 import type { EffectKind, PlayerInfo, PlayerView, ViewMove, ViewPiece } from '../shared/view';
 import { remainingAt } from './clocks';
 import { hasModifier } from './modifiers';
-import { chessFor, moveSet } from './rules';
+import { chessFor, isAttacked, moveSet } from './rules';
 import type { EngineMove } from './rules';
 import { piecesOf } from './state';
-import type { GameState } from './state';
+import type { GameState, Piece } from './state';
 
 const START_COUNT: Record<PieceType, number> = { p: 8, n: 2, b: 2, r: 2, q: 1, k: 1 };
 const ORDER: PieceType[] = ['p', 'n', 'b', 'r', 'q'];
@@ -24,13 +24,9 @@ export function projectView(
   const chess = chessFor(s);
   const visible = viewer === 'w' && !s.result && hasModifier(s, 'outage') ? outageVisible(s) : null;
   const seen = (sq: Square) => visible === null || visible.includes(sq);
-  const pieces: ViewPiece[] = Object.values(s.pieces).filter((p) => seen(p.square)).map((p) => ({
-    id: p.id,
-    type: p.type,
-    color: p.color,
-    square: p.square,
-    inverted: s.inverted.includes(p.id),
-  }));
+  const pieces: ViewPiece[] = Object.values(s.pieces)
+    .filter((p) => seen(p.square))
+    .map((p) => viewPiece(s, p, viewer));
 
   const toView = (m: EngineMove): ViewMove =>
     m.promotion ? { from: m.from, to: m.to, promotion: m.promotion } : { from: m.from, to: m.to };
@@ -48,7 +44,14 @@ export function projectView(
     .map((m) => m.kind);
 
   const king = piecesOf(s, s.turn, 'k')[0];
-  const check = king && chess.inCheck() ? king.square : null;
+  const checks: Square[] = king && chess.inCheck() ? [king.square] : [];
+  if (viewer === 'w') {
+    // A cardboard king glows red when White attacks it, like the real one would.
+    for (const [id, kind] of Object.entries(s.disguises)) {
+      const p = s.pieces[id];
+      if (kind === 'cardboard' && p && seen(p.square) && isAttacked(s, p.square, 'w', chess)) checks.push(p.square);
+    }
+  }
 
   return {
     you: viewer,
@@ -61,7 +64,7 @@ export function projectView(
     visible,
     // In the dark the victim does not see where Black's last action was.
     lastAction: visible ? [] : [...s.lastAction],
-    check,
+    checks,
     moveList: s.moveList.map((e) => ({ moveNumber: e.moveNumber, color: e.color, text: e.text })),
     clocks: {
       remaining: { w: remainingAt(s.clocks, 'w', now), b: remainingAt(s.clocks, 'b', now) },
@@ -74,7 +77,30 @@ export function projectView(
     },
     result: s.result ? { winner: s.result.winner, reason: s.result.reason } : null,
     craters: [...s.craters],
+    sect: s.sect,
   };
+}
+
+/**
+ * One piece as `viewer` sees it. The victim sees a disguise as what it
+ * pretends to be (a spy as a White pawn, a cardboard pawn as a Black king);
+ * the troller sees the real piece with a badge.
+ */
+function viewPiece(s: GameState, p: Piece, viewer: Color): ViewPiece {
+  const disguise = s.disguises[p.id];
+  const v: ViewPiece = {
+    id: p.id,
+    type: p.type,
+    color: p.color,
+    square: p.square,
+    inverted: s.inverted.includes(p.id),
+    look: s.swords.includes(p.id) ? 'sword' : null,
+    badge: null,
+  };
+  if (!disguise) return v;
+  if (viewer === 'b') return { ...v, badge: disguise };
+  if (disguise === 'spy') return { ...v, color: 'w', type: 'p', look: 'spy' };
+  return { ...v, color: 'b', type: 'k' };
 }
 
 /** Pieces of `color` no longer on the board, compared with a full starting set. */
@@ -92,10 +118,16 @@ export function missingPieces(s: GameState, color: Color): PieceType[] {
   return out;
 }
 
-/** Lights Out: White's pieces, their squares and the 8 squares around each. */
+/**
+ * Lights Out: White's pieces, their squares and the 8 squares around each.
+ * A spy counts as White's, since that is what the victim believes.
+ */
 export function outageVisible(s: GameState): Square[] {
   const lit = new Set<Square>();
-  for (const p of piecesOf(s, 'w')) {
+  const whiteLooking = Object.values(s.pieces).filter(
+    (p) => (p.color === 'w' && !s.disguises[p.id]) || s.disguises[p.id] === 'spy',
+  );
+  for (const p of whiteLooking) {
     const f = FILES.indexOf(fileOf(p.square));
     const r = rankOf(p.square);
     for (let df = -1; df <= 1; df++) {

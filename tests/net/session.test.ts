@@ -71,7 +71,7 @@ describe('host and guest over loopback', () => {
     const v = guest.currentView!;
     expect(v.result).toEqual({ winner: 'w', reason: 'checkmate' });
     expect(v.moveList.map((e) => e.text)).toEqual(['e4', 'e5', 'Bc4', 'Nc6', 'Qh5', 'Nf6', 'Qxf7#']);
-    expect(v.check).toBe('e8');
+    expect(v.checks).toEqual(['e8']);
     expect(v.missing.b).toEqual(['p']);
     expect(hostView().result).toEqual(v.result);
     expect(v.clocks.running).toBeNull();

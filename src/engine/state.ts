@@ -53,6 +53,8 @@ export interface GameState {
 
   disguises: Record<PieceId, DisguiseKind>;
   inverted: PieceId[];
+  /** Pawns drawn with a sword (former knights, Horse Runs Away). Decoration only. */
+  swords: PieceId[];
   mech: PieceId | null;
   originalQueen: PieceId | null;
   /** Black's starting queen was captured (Queen Insurance needs this, not just its absence). */
@@ -133,6 +135,7 @@ export function stateFromFen(fen: string, opts: StateOptions = {}): GameState {
     repetition: [],
     disguises: {},
     inverted: [],
+    swords: [],
     mech: null,
     originalQueen: origQueen,
     originalQueenCaptured: false,
@@ -188,6 +191,7 @@ export function removePiece(s: GameState, id: PieceId): void {
   delete s.pieces[id];
   delete s.disguises[id];
   s.inverted = s.inverted.filter((x) => x !== id);
+  s.swords = s.swords.filter((x) => x !== id);
   if (s.mech === id) s.mech = null;
   if (s.originalQueen === id) {
     s.originalQueen = null;

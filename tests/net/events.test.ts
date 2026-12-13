@@ -30,7 +30,16 @@ describe('events over the connection', () => {
   it('sends both players the new view with the cutscene', async () => {
     const { host, hostUpdates, guestUpdates } = setup();
     await flush();
-    expect(host.availableEvents()).toEqual(['rookInversion', 'christmasTruce', 'pawnStrike', 'lightsOut', 'airStrike']);
+    expect(host.availableEvents()).toEqual([
+      'rookInversion',
+      'spySoldier',
+      'christmasTruce',
+      'cardboardKing',
+      'horseRunsAway',
+      'pawnStrike',
+      'lightsOut',
+      'airStrike',
+    ]);
     expect(host.eventTargets('airStrike', [])).toContain('d3');
     expect(host.useEvent('airStrike', ['d3'])).toBe(true);
     await flush();

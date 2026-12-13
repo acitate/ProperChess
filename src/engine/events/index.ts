@@ -9,6 +9,11 @@ import { chessFor, isAttacked, legalMoves, positionKey } from '../rules';
 import { cloneState, piecesOf } from '../state';
 import type { GameState } from '../state';
 import { airStrike } from './airStrike';
+import { bishopSchism } from './bishopSchism';
+import { cardboardKing } from './cardboardKing';
+import { horseRunsAway } from './horseRunsAway';
+import { spySoldier } from './spySoldier';
+import { wololo } from './wololo';
 import { christmasTruce } from './christmasTruce';
 import { lightsOut } from './lightsOut';
 import { pawnStrike } from './pawnStrike';
@@ -20,7 +25,12 @@ import type { EventDef } from './types';
 /** Events in the order the troller's panel lists them. */
 const DEFS: readonly EventDef[] = [
   rookInversion,
+  spySoldier,
+  bishopSchism,
+  wololo,
   christmasTruce,
+  cardboardKing,
+  horseRunsAway,
   pawnStrike,
   lightsOut,
   airStrike,
@@ -55,20 +65,31 @@ export function distinctEventsUsed(s: GameState): number {
 
 /** Inputs the troller may pick right now for this event (empty: not available). */
 export function validInputs(s: GameState, id: EventId, opts: EventOptions = {}): Square[][] {
-  const def = BY_ID.get(id);
-  if (!def || s.result || s.turn !== 'b') return [];
+  const def = candidates(s, id, opts);
+  if (!def) return [];
   const inputs = def.inputs(s);
-  if (opts.force) return inputs;
-  if (!def.gate(s)) return [];
-  if (!def.repeatable && (s.usedEvents[id] ?? 0) > 0) return [];
-  return inputs.filter((input) => {
-    const after = afterEvent(s, def, input);
-    return isValidAfterEvent(after) && (def.allowedAfter?.(after) ?? true);
-  });
+  return opts.force ? inputs : inputs.filter((input) => isValidInput(s, def, input));
 }
 
+/** Whether the panel lists the event: stops at the first valid input. */
 export function isEventAvailable(s: GameState, id: EventId): boolean {
-  return validInputs(s, id).length > 0;
+  const def = candidates(s, id, {});
+  return def ? def.inputs(s).some((input) => isValidInput(s, def, input)) : false;
+}
+
+/** The event's definition if its own conditions allow it now. */
+function candidates(s: GameState, id: EventId, opts: EventOptions): EventDef | null {
+  const def = BY_ID.get(id);
+  if (!def || s.result || s.turn !== 'b') return null;
+  if (opts.force) return def;
+  if (!def.gate(s)) return null;
+  if (!def.repeatable && (s.usedEvents[id] ?? 0) > 0) return null;
+  return def;
+}
+
+function isValidInput(s: GameState, def: EventDef, input: readonly Square[]): boolean {
+  const after = afterEvent(s, def, input);
+  return isValidAfterEvent(after) && (def.allowedAfter?.(after) ?? true);
 }
 
 /** Events the troller's panel lists right now. */

@@ -345,8 +345,8 @@ export class Board {
     };
     for (const sq of view.lastAction) mark(sq, 'hl-last');
     if (this.selected) mark(this.selected, 'hl-selected');
-    if (view.check) {
-      const { x, y } = this.xy(view.check);
+    for (const sq of view.checks) {
+      const { x, y } = this.xy(sq);
       svgEl('rect', { x, y, width: SQ, height: SQ, class: 'hl-check' }, this.highlightLayer);
     }
     if (this.pick) {

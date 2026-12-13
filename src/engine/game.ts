@@ -1,4 +1,5 @@
 import type { ClipId } from '../shared/clips';
+import type { CutsceneDescriptor } from '../shared/events';
 import type { Color, Square } from '../shared/types';
 import { otherColor } from '../shared/types';
 import { switchTo } from './clocks';
@@ -16,6 +17,8 @@ export interface MoveOutcome {
   move: EngineMove;
   /** Narration clips the move triggers, in order. */
   clips: ClipId[];
+  /** A moment of the move to animate (the spy unmasking, the cardboard king falling), with the clips. */
+  cutscene?: (viewer: Color) => CutsceneDescriptor;
 }
 
 /** Start the game: White's clock runs and the start position is recorded for repetition. */
@@ -36,9 +39,17 @@ export function applyMove(s: GameState, req: MoveRequest, now: number): MoveOutc
   const mover = next.pieces[move.pieceId]!;
   const color = mover.color;
 
+  const disguise = s.disguises[move.pieceId];
+  const capturedDisguise = move.capturedId ? s.disguises[move.capturedId] : undefined;
   if (move.capturedId) removePiece(next, move.capturedId);
   mover.square = move.to;
-  if (move.promotion) mover.type = move.promotion;
+  // The spy unmasks the first time the troller moves it.
+  if (disguise === 'spy') delete next.disguises[mover.id];
+  if (move.promotion) {
+    mover.type = move.promotion;
+    delete next.disguises[mover.id];
+    next.swords = next.swords.filter((id) => id !== mover.id);
+  }
 
   if (move.flags.includes('k') || move.flags.includes('q')) {
     const rank = move.from[1];
@@ -64,6 +75,19 @@ export function applyMove(s: GameState, req: MoveRequest, now: number): MoveOutc
 
   // Lines tied to events win over the normal-move lines of the same turn.
   const eventClips: ClipId[] = [];
+  let moment: CutsceneDescriptor | null = null;
+  if (disguise === 'spy') {
+    eventClips.push('spy_reveal');
+    moment = { eventId: 'spyReveal', params: { square: move.from, pieceId: move.pieceId }, clips: [] };
+  }
+  if (capturedDisguise === 'cardboard' && color === 'w') {
+    eventClips.push('cardboard_hit');
+    moment = {
+      eventId: 'cardboardHit',
+      params: { square: move.captureSquare!, pieceId: move.capturedId! },
+      clips: [],
+    };
+  }
   if (color === 'w') eventClips.push(...countVictimTurn(next));
   if (
     color === 'b' &&
@@ -88,6 +112,10 @@ export function applyMove(s: GameState, req: MoveRequest, now: number): MoveOutc
   const moveClips = narrateMove(s, next, move, check);
   const clips = eventClips.length > 0 ? eventClips : moveClips;
 
+  if (moment) {
+    const descriptor = { ...moment, clips } as CutsceneDescriptor;
+    return { state: next, move, clips, cutscene: () => descriptor };
+  }
   return { state: next, move, clips };
 }
 

@@ -52,6 +52,16 @@ export interface CutsceneParamsMap {
   pawnStrike: { pawns: Square[]; monarchist: Square | null };
   /** Only the victim's screen goes dark. */
   lightsOut: { dark: boolean };
+  /** The pawn leaves `from` and comes back on `to` in disguise. */
+  spySoldier: { from: Square; to: Square; pieceId: PieceId };
+  bishopSchism: { leaving: Square; leavingId: PieceId; staying: Square; stayingId: PieceId };
+  wololo: { bishop: Square; bishopId: PieceId; pawn: Square; pawnId: PieceId };
+  cardboardKing: { square: Square; pieceId: PieceId };
+  horseRunsAway: { square: Square; pieceId: PieceId };
+  /** Not events: moments of normal moves. The spy drops its disguise as it moves. */
+  spyReveal: { square: Square; pieceId: PieceId };
+  /** White captured the cardboard king: the cutout falls flat. */
+  cardboardHit: { square: Square; pieceId: PieceId };
 }
 
 export type CutsceneEventId = keyof CutsceneParamsMap;

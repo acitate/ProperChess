@@ -148,7 +148,7 @@ export class HostSession {
     if (this.state.turn !== HOST_COLOR || !this.started) return false;
     const out = applyMove(this.state, req, this.now());
     if (!out) return false;
-    this.commit(out.state, { clips: out.clips });
+    this.commit(out.state, out.cutscene ? { cutscene: out.cutscene } : { clips: out.clips });
     return true;
   }
 
@@ -272,7 +272,7 @@ export class HostSession {
           if (clip) this.notifyNarrate([clip]);
           return this.reject(t, 'illegal', clip);
         }
-        this.commit(out.state, { clips: out.clips });
+        this.commit(out.state, out.cutscene ? { cutscene: out.cutscene } : { clips: out.clips });
         return;
       }
       case 'resign': {
