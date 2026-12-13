@@ -1,5 +1,6 @@
 import { CLIP_IDS, fallbackDurationMs } from '../shared/clips';
 import type { ClipId } from '../shared/clips';
+import { resumeMusic } from './music';
 
 /**
  * Narration and sound-effect playback. A clip whose file is missing, empty
@@ -51,6 +52,7 @@ function clip(id: ClipId): Sound {
 export function unlockAudio(): void {
   if (unlocked) return;
   unlocked = true;
+  resumeMusic();
   for (const id of CLIP_IDS) clip(id);
 }
 

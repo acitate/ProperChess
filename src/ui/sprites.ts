@@ -2,7 +2,20 @@ import { svgEl } from './dom';
 
 const BASE = import.meta.env.BASE_URL;
 
-export type SpriteName = 'plane' | 'bomb' | 'van' | 'box' | 'hr-officer' | 'stamp' | 'crater';
+export type SpriteName =
+  | 'plane'
+  | 'bomb'
+  | 'van'
+  | 'box'
+  | 'hr-officer'
+  | 'stamp'
+  | 'crater'
+  | 'football'
+  | 'present'
+  | 'pamphlet'
+  | 'moon'
+  | 'ushanka'
+  | 'pizza-box';
 
 export interface SpriteStyle {
   width: number;
@@ -11,6 +24,8 @@ export interface SpriteStyle {
   fill: string;
   label: string;
   textColor?: string;
+  /** Round placeholder (ball, moon) instead of a rounded rectangle. */
+  round?: boolean;
 }
 
 /**
@@ -24,7 +39,15 @@ export function sprite(parent: SVGGElement, name: SpriteName, style: SpriteStyle
   const { width, height } = style;
   svgEl(
     'rect',
-    { width, height, rx: Math.min(width, height) * 0.18, fill: style.fill, stroke: '#1c1b19', 'stroke-width': 3 },
+    {
+      width,
+      height,
+      rx: style.round ? width / 2 : Math.min(width, height) * 0.18,
+      ry: style.round ? height / 2 : Math.min(width, height) * 0.18,
+      fill: style.fill,
+      stroke: '#1c1b19',
+      'stroke-width': 3,
+    },
     g,
   );
   const text = svgEl(

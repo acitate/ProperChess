@@ -2,6 +2,9 @@ import { gsap } from 'gsap';
 import type { CutsceneDescriptor, CutsceneEventId, CutsceneParamsMap } from '../shared/events';
 import type { NarrationBar } from '../ui/narrationBar';
 import { airStrike } from './scripts/airStrike';
+import { christmasTruce } from './scripts/christmasTruce';
+import { lightsOut } from './scripts/lightsOut';
+import { pawnStrike } from './scripts/pawnStrike';
 import { hrPromotion } from './scripts/hrPromotion';
 import { queenInsurance } from './scripts/queenInsurance';
 import { rookInversion } from './scripts/rookInversion';
@@ -12,6 +15,9 @@ type Script<K extends CutsceneEventId> = (stage: Stage, params: CutsceneParamsMa
 /** Animation per event. An event without one still plays its narration. */
 const SCRIPTS: { [K in CutsceneEventId]?: Script<K> } = {
   rookInversion,
+  christmasTruce,
+  pawnStrike,
+  lightsOut,
   airStrike,
   queenInsurance,
   hrPromotion,
@@ -24,10 +30,12 @@ const SCRIPTS: { [K in CutsceneEventId]?: Script<K> } = {
  */
 export async function playCutscene(
   desc: CutsceneDescriptor,
-  stage: Stage,
+  base: Omit<Stage, 'afterVisual'>,
   narration: NarrationBar,
   onVisualEnd: () => void,
 ): Promise<void> {
+  const cleanups: (() => void)[] = [];
+  const stage: Stage = { ...base, afterVisual: (fn) => cleanups.push(fn) };
   const narrated = narration.say(desc.clips);
   let tl: gsap.core.Timeline;
   try {
@@ -39,6 +47,7 @@ export async function playCutscene(
   }
   await finished(tl);
   onVisualEnd();
+  for (const fn of cleanups) fn();
   // Leave the effects up a moment so new pieces can fade in beneath them.
   const leftovers = [...stage.board.fx.children];
   setTimeout(() => leftovers.forEach((el) => el.remove()), 300);

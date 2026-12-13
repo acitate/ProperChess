@@ -41,6 +41,7 @@ export async function startHost(root: HTMLElement): Promise<void> {
     screen.push(u);
     panel.refresh();
   });
+  session.onNarrate((clips) => screen.narrate(clips));
   if (import.meta.env.DEV) {
     void import('./debugPanel').then((m) => m.mountDebugPanel(session, panel));
   }

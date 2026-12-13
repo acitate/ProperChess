@@ -38,6 +38,7 @@ export function startLocal(root: HTMLElement): void {
     hostScreen.push(u);
     panel.refresh();
   });
+  host.onNarrate((clips) => hostScreen.narrate(clips));
   mountDebugPanel(host, panel);
 
   const guestPane = htmlEl('div', 'local-pane', split);
@@ -45,10 +46,12 @@ export function startLocal(root: HTMLElement): void {
   const guestScreen = new GameScreen('w', {
     onMove: (m) => guest.requestMove(m),
     onResign: () => guest.resign(),
+    onPoke: (sq) => guest.poke(sq),
   });
   guestPane.appendChild(guestScreen.el);
   guest.onUpdate((u) => guestScreen.push(u, u.cutscene ? () => guest.cutsceneDone(u.seq) : undefined));
   guest.onReject((_reason, clip) => {
     if (clip) guestScreen.narrate([clip]);
   });
+  guest.onNarrate((clips) => guestScreen.narrate(clips));
 }

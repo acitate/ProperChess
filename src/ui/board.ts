@@ -6,6 +6,7 @@ import { htmlEl, svgEl } from './dom';
 import { pieceUrl } from './pieces';
 import { pickPromotion } from './promotion';
 import { drawCrater } from './sprites';
+import { bannerRank, drawBanner, drawPawnDecor, strikeSigns } from './strikeDecor';
 
 /** Size of one square in board coordinates (the board is 800×800). */
 export const SQ = 100;
@@ -17,6 +18,8 @@ const DRAG_THRESHOLD = 4;
 
 export interface BoardCallbacks {
   onMove(move: ViewMove): void;
+  /** An own piece that reacts instead of moving was selected (a striking pawn). */
+  onPoke?(sq: Square): void;
 }
 
 /** Picking squares for an event (troller only): clicks pick instead of moving. */
@@ -46,6 +49,11 @@ export class Board {
   private readonly svg: SVGSVGElement;
   private readonly craterLayer: SVGGElement;
   private readonly highlightLayer: SVGGElement;
+  private readonly strikeLayer: SVGGElement;
+  private readonly glowLayer: SVGGElement;
+  private readonly darkLayer: SVGGElement;
+  private strikeKey = '';
+  private darkKey = '';
   private readonly pieceLayer: SVGGElement;
   private readonly hintLayer: SVGGElement;
   /** Top layer for cutscene sprites and effects; may draw outside the board. */
@@ -70,8 +78,11 @@ export class Board {
     this.drawSquares();
     this.craterLayer = svgEl('g', { class: 'craters' }, this.svg);
     this.highlightLayer = svgEl('g', { class: 'highlights' }, this.svg);
+    this.strikeLayer = svgEl('g', { class: 'strike' }, this.svg);
+    this.glowLayer = svgEl('g', { class: 'glow' }, this.svg);
     this.drawLabels();
     this.pieceLayer = svgEl('g', { class: 'pieces' }, this.svg);
+    this.darkLayer = svgEl('g', { class: 'dark' }, this.svg);
     this.hintLayer = svgEl('g', { class: 'hints' }, this.svg);
     this.fx = svgEl('g', { class: 'fx' }, this.svg);
 
@@ -87,6 +98,8 @@ export class Board {
     if (view.result) this.selected = null;
     this.syncPieces(view.pieces);
     this.drawCraters(view.craters);
+    this.drawStrike(view.effects.includes('strike'));
+    this.drawDarkness(view.visible);
     this.drawHighlights();
   }
 
@@ -105,6 +118,11 @@ export class Board {
   /** The drawn body inside a piece element, for lifting, spinning or swapping art. */
   pieceBody(id: PieceId): SVGGElement | undefined {
     return this.pieceEls.get(id)?.querySelector<SVGGElement>('.piece-body') ?? undefined;
+  }
+
+  /** Put the strike costumes and banner on (or off) now, ahead of the next view. */
+  showStrike(on: boolean): void {
+    this.drawStrike(on);
   }
 
   /** Ignore all input (while a cutscene plays). */
@@ -252,6 +270,51 @@ export class Board {
     }
   }
 
+  private drawStrike(on: boolean): void {
+    const pieces = this.view?.pieces ?? [];
+    const pawns = pieces.filter((p) => p.color === 'w' && p.type === 'p');
+    const key = on ? pawns.map((p) => `${p.id}@${p.square}`).join(',') : '';
+    if (key === this.strikeKey) return;
+    this.strikeKey = key;
+    for (const el of this.pieceEls.values()) el.querySelector('.strike-deco')?.remove();
+    this.strikeLayer.replaceChildren();
+    if (!on) return;
+    const signs = strikeSigns(pieces);
+    for (const p of pawns) {
+      const el = this.pieceEls.get(p.id);
+      if (el) drawPawnDecor(el, signs.get(p.id));
+    }
+    drawBanner(this.strikeLayer, this.xy(`a${bannerRank(pieces)}` as Square).y);
+  }
+
+  /** Lights Out: hidden squares go dark, the lit ones glow like candlelight. */
+  private drawDarkness(visible: readonly Square[] | null): void {
+    const key = visible ? visible.join(',') : '';
+    if (key === this.darkKey) return;
+    this.darkKey = key;
+    this.glowLayer.replaceChildren();
+    this.darkLayer.replaceChildren();
+    if (!visible) return;
+    for (let f = 0; f < 8; f++) {
+      for (let r = 1; r <= 8; r++) {
+        const sq = `${FILES[f]}${r}` as Square;
+        const { x, y } = this.xy(sq);
+        if (visible.includes(sq)) {
+          svgEl('rect', { x, y, width: SQ, height: SQ, class: 'candle' }, this.glowLayer);
+        } else {
+          svgEl('rect', { x: x - 0.5, y: y - 0.5, width: SQ + 1, height: SQ + 1, class: 'darkness' }, this.darkLayer);
+        }
+      }
+    }
+  }
+
+  private shake(id: PieceId): void {
+    const el = this.pieceEls.get(id);
+    if (!el) return;
+    const parts = [...el.querySelectorAll<SVGGElement>(':scope > .piece-body, :scope > .strike-deco')];
+    gsap.fromTo(parts, { x: -5 }, { x: 5, duration: 0.06, repeat: 5, yoyo: true, ease: 'none', clearProps: 'x' });
+  }
+
   private pieceOn(sq: Square): ViewPiece | undefined {
     return this.view?.pieces.find((p) => p.square === sq);
   }
@@ -261,8 +324,11 @@ export class Board {
     return p && this.view && p.color === this.view.you ? p : undefined;
   }
 
+  /** Moves offered from a square: legal ones, plus ones the host will refuse with a line. */
   private movesFrom(sq: Square): ViewMove[] {
-    return this.view?.legalMoves.filter((m) => m.from === sq) ?? [];
+    const v = this.view;
+    if (!v) return [];
+    return [...v.legalMoves, ...v.refusedMoves].filter((m) => m.from === sq);
   }
 
   // ---- highlights -------------------------------------------------------
@@ -332,6 +398,13 @@ export class Board {
     const own = this.view.result ? undefined : this.ownPieceOn(sq);
     if (!own) {
       this.select(null);
+      return;
+    }
+    if (this.view.reactions.includes(sq)) {
+      // A striking pawn: it shakes its sign and shows no moves.
+      this.select(null);
+      this.shake(own.id);
+      this.callbacks.onPoke?.(sq);
       return;
     }
     const wasSelected = this.selected === sq;

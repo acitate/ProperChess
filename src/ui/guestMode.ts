@@ -18,6 +18,7 @@ export async function startGuest(root: HTMLElement, hostId: string): Promise<voi
       screen = new GameScreen('w', {
         onMove: (m) => session.requestMove(m),
         onResign: () => session.resign(),
+        onPoke: (sq) => session.poke(sq),
       });
       root.appendChild(screen.el);
     }
@@ -26,6 +27,7 @@ export async function startGuest(root: HTMLElement, hostId: string): Promise<voi
   session.onReject((_reason, clip) => {
     if (clip) screen?.narrate([clip]);
   });
+  session.onNarrate((clips) => screen?.narrate(clips));
 
   session.onStatus((s) => {
     switch (s) {

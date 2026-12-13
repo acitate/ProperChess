@@ -1,12 +1,13 @@
 import { playCutscene } from '../cutscenes/player';
 import type { ClipId } from '../shared/clips';
 import type { ViewUpdate } from '../shared/events';
-import type { Color } from '../shared/types';
+import type { Color, Square } from '../shared/types';
 import { otherColor } from '../shared/types';
 import type { PlayerView, ViewMove } from '../shared/view';
 import { Board } from './board';
 import { htmlEl } from './dom';
 import { MoveList } from './moveList';
+import { Effects } from './effects';
 import { NarrationBar } from './narrationBar';
 import { PIECE_VALUE } from './pieces';
 import { PlayerCard } from './playerCard';
@@ -17,6 +18,8 @@ export interface GameScreenHandlers {
   onResign(): void;
   /** When given, a "New game" button replaces Resign once the game is over. */
   onNewGame?(): void;
+  /** A reacting piece was selected (striking pawn). */
+  onPoke?(sq: Square): void;
 }
 
 export interface GameScreenOptions {
@@ -38,6 +41,7 @@ export class GameScreen {
   readonly el: HTMLDivElement;
   readonly board: Board;
   readonly narration: NarrationBar;
+  private readonly effects: Effects;
   private readonly topCard: PlayerCard;
   private readonly bottomCard: PlayerCard;
   private readonly moveList: MoveList;
@@ -65,8 +69,12 @@ export class GameScreen {
     this.topCard = new PlayerCard(otherColor(you));
     boardCol.appendChild(this.topCard.el);
     const boardWrap = htmlEl('div', 'board-wrap', boardCol);
-    this.board = new Board(you, { onMove: (m) => this.handlers.onMove(m) });
+    this.board = new Board(you, {
+      onMove: (m) => this.handlers.onMove(m),
+      onPoke: (sq) => this.handlers.onPoke?.(sq),
+    });
     boardWrap.appendChild(this.board.el);
+    this.effects = new Effects(this.el, boardWrap, this.board, options.audio ?? true);
     this.modal = new ResultModal();
     boardWrap.appendChild(this.modal.el);
     this.bottomCard = new PlayerCard(you);
@@ -125,7 +133,7 @@ export class GameScreen {
         continue;
       }
       this.setBusy(true);
-      await playCutscene(update.cutscene, { board: this.board }, this.narration, () =>
+      await playCutscene(update.cutscene, { board: this.board, effects: this.effects }, this.narration, () =>
         this.render(update.view),
       );
       onCutsceneDone?.();
@@ -145,6 +153,7 @@ export class GameScreen {
     this.view = view;
     this.receivedAt = performance.now();
     this.board.render(view);
+    this.effects.update(view);
     this.moveList.render(view.moveList);
 
     const you = this.you;
@@ -179,6 +188,7 @@ export class GameScreen {
 
   destroy(): void {
     this.narration.stop();
+    this.effects.destroy();
     window.clearInterval(this.timer);
     this.el.remove();
   }
