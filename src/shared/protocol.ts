@@ -8,7 +8,7 @@ export const PROTOCOL_VERSION = 1;
 export type RejectReason = 'version' | 'illegal' | 'not-your-turn' | 'game-over' | 'bad-message';
 
 export type GuestMessage =
-  | { type: 'hello'; v: number }
+  | { type: 'hello'; v: number; guest: string }
   | ({ type: 'move'; v: number } & ViewMove)
   | { type: 'resign'; v: number };
 
@@ -19,6 +19,14 @@ export type HostMessage =
   | { type: 'full'; v: number; seq: number };
 
 export type Message = GuestMessage | HostMessage;
+
+/**
+ * A random id the guest keeps for its browser tab, so a reloaded guest is
+ * recognized as the same player rather than a second one.
+ */
+export function isGuestId(x: unknown): x is string {
+  return typeof x === 'string' && /^[a-z0-9]{8,32}$/.test(x);
+}
 
 const PROMOTIONS: readonly PromotionType[] = ['n', 'b', 'r', 'q'];
 
@@ -32,8 +40,10 @@ export function parseGuestMessage(raw: unknown): GuestMessage | null {
   if (typeof m.v !== 'number') return null;
   switch (m.type) {
     case 'hello':
+      if (!isGuestId(m.guest)) return null;
+      return { type: 'hello', v: m.v, guest: m.guest };
     case 'resign':
-      return { type: m.type, v: m.v };
+      return { type: 'resign', v: m.v };
     case 'move': {
       if (!isSquare(m.from) || !isSquare(m.to)) return null;
       const msg: GuestMessage = { type: 'move', v: m.v, from: m.from, to: m.to };

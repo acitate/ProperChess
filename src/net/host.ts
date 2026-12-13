@@ -16,6 +16,17 @@ export interface HostOptions {
   state?: GameState;
   now?: () => number;
   players?: Record<Color, PlayerInfo>;
+  /** Called after every change to the state, e.g. to save it. */
+  onChange?: (state: GameState) => void;
+  /** How long to wait before closing a refused connection, so the refusal arrives first. */
+  refuseCloseMs?: number;
+}
+
+/** A guest connection that has said hello and plays White. */
+interface BoundGuest {
+  t: Transport;
+  id: string;
+  open: boolean;
 }
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
@@ -28,17 +39,37 @@ type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K>
 export class HostSession {
   private state: GameState;
   private seq = 0;
-  private guest: Transport | null = null;
+  private guest: BoundGuest | null = null;
   private started = false;
   private readonly now: () => number;
+  private readonly onChange: (state: GameState) => void;
+  private readonly refuseCloseMs: number;
   private readonly listeners = new Set<(view: PlayerView) => void>();
+  private readonly guestListeners = new Set<(connected: boolean) => void>();
   readonly players: Record<Color, PlayerInfo>;
 
   constructor(opts: HostOptions = {}) {
     this.state = opts.state ?? createInitialState();
     this.now = opts.now ?? (() => Date.now());
     this.players = opts.players ?? randomPlayers();
+    this.onChange = opts.onChange ?? (() => {});
+    this.refuseCloseMs = opts.refuseCloseMs ?? 1000;
     this.started = this.state.repetition.length > 0;
+  }
+
+  /** True once a guest has said hello and the clocks have started. */
+  get hasStarted(): boolean {
+    return this.started;
+  }
+
+  get guestConnected(): boolean {
+    return this.guest?.open ?? false;
+  }
+
+  /** Subscribe to the guest connecting and disconnecting. */
+  onGuestStatus(cb: (connected: boolean) => void): () => void {
+    this.guestListeners.add(cb);
+    return () => this.guestListeners.delete(cb);
   }
 
   /** Current full state (host side only). */
@@ -57,11 +88,17 @@ export class HostSession {
     return projectView(this.state, color, this.now(), this.players);
   }
 
+  /**
+   * Hand a new incoming connection to the session. It plays White once it
+   * says hello, unless another guest is already connected.
+   */
   attachGuest(t: Transport): void {
-    this.guest = t;
     t.onMessage((raw) => this.handleGuest(t, raw));
     t.onStatus((s) => {
-      if ((s === 'closed' || s === 'error') && this.guest === t) this.guest = null;
+      if ((s === 'closed' || s === 'error') && this.guest?.t === t && this.guest.open) {
+        this.guest.open = false;
+        this.notifyGuestStatus();
+      }
     });
   }
 
@@ -82,22 +119,42 @@ export class HostSession {
   }
 
   private handleGuest(t: Transport, raw: unknown): void {
+    // Check the version before the shape: other versions may shape messages differently.
+    const v = typeof raw === 'object' && raw !== null ? (raw as { v?: unknown }).v : undefined;
+    if (typeof v === 'number' && v !== PROTOCOL_VERSION) {
+      this.reject(t, 'version');
+      return this.closeLater(t);
+    }
     const msg = parseGuestMessage(raw);
     if (!msg) return this.reject(t, 'bad-message');
-    if (msg.v !== PROTOCOL_VERSION) return this.reject(t, 'version');
+    if (msg.type === 'hello') return this.hello(t, msg.guest);
+    // Only the bound guest's connection may act.
+    if (this.guest?.t !== t) return this.reject(t, 'bad-message');
     this.handleGuestMessage(t, msg);
   }
 
-  private handleGuestMessage(t: Transport, msg: GuestMessage): void {
+  private hello(t: Transport, id: string): void {
+    const current = this.guest;
+    // A different player while the current one is still connected: refuse.
+    // The same player (a reload) or anyone after a disconnect takes the seat.
+    if (current && current.t !== t && current.open && current.id !== id) {
+      this.send(t, { type: 'full' });
+      return this.closeLater(t);
+    }
+    if (current && current.t !== t) current.t.close();
+    this.guest = { t, id, open: true };
+    if (!this.started) {
+      this.state = startGame(this.state, this.now());
+      this.started = true;
+      this.onChange(this.state);
+      this.notifyHost();
+    }
+    this.send(t, { type: 'snapshot', view: this.viewFor(GUEST_COLOR) });
+    this.notifyGuestStatus();
+  }
+
+  private handleGuestMessage(t: Transport, msg: Exclude<GuestMessage, { type: 'hello' }>): void {
     switch (msg.type) {
-      case 'hello':
-        if (!this.started) {
-          this.state = startGame(this.state, this.now());
-          this.started = true;
-          this.notifyHost();
-        }
-        this.send(t, { type: 'snapshot', view: this.viewFor(GUEST_COLOR) });
-        return;
       case 'move': {
         if (this.state.result) return this.reject(t, 'game-over');
         if (this.state.turn !== GUEST_COLOR || !this.started) return this.reject(t, 'not-your-turn');
@@ -119,8 +176,18 @@ export class HostSession {
 
   private commit(next: GameState): void {
     this.state = next;
+    this.onChange(next);
     this.notifyHost();
-    if (this.guest) this.send(this.guest, { type: 'update', view: this.viewFor(GUEST_COLOR) });
+    if (this.guest?.open) this.send(this.guest.t, { type: 'update', view: this.viewFor(GUEST_COLOR) });
+  }
+
+  private notifyGuestStatus(): void {
+    const connected = this.guestConnected;
+    for (const cb of this.guestListeners) cb(connected);
+  }
+
+  private closeLater(t: Transport): void {
+    setTimeout(() => t.close(), this.refuseCloseMs);
   }
 
   private notifyHost(): void {

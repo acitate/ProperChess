@@ -1,7 +1,11 @@
 import { PROTOCOL_VERSION } from '../shared/protocol';
 import type { GuestMessage, HostMessage, RejectReason } from '../shared/protocol';
 import type { PlayerView, ViewMove } from '../shared/view';
+import { randomToken } from './ids';
 import type { Transport, TransportStatus } from './transport';
+
+/** Connection states the guest screen shows. `full` and `outdated` are final. */
+export type GuestStatus = TransportStatus | 'full' | 'outdated';
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 
@@ -14,13 +18,22 @@ export class GuestSession {
   private lastSeq = 0;
   private readonly viewListeners = new Set<(view: PlayerView) => void>();
   private readonly rejectListeners = new Set<(reason: RejectReason, clip?: string) => void>();
-  private readonly statusListeners = new Set<(s: TransportStatus | 'full') => void>();
+  private readonly statusListeners = new Set<(s: GuestStatus) => void>();
+  private finished = false;
 
-  constructor(private readonly t: Transport) {
+  /**
+   * @param guestId stays the same across reloads of the guest's tab, so the
+   *   host gives a reconnecting guest its seat back.
+   */
+  constructor(
+    private readonly t: Transport,
+    private readonly guestId: string = randomToken(16),
+  ) {
     t.onMessage((raw) => this.handle(raw as HostMessage));
     t.onStatus((s) => {
-      if (s === 'open') this.send({ type: 'hello' });
-      for (const cb of this.statusListeners) cb(s);
+      if (this.finished) return;
+      if (s === 'open') this.send({ type: 'hello', guest: this.guestId });
+      this.emitStatus(s);
     });
   }
 
@@ -39,7 +52,7 @@ export class GuestSession {
     return () => this.rejectListeners.delete(cb);
   }
 
-  onStatus(cb: (s: TransportStatus | 'full') => void): () => void {
+  onStatus(cb: (s: GuestStatus) => void): () => void {
     this.statusListeners.add(cb);
     return () => this.statusListeners.delete(cb);
   }
@@ -62,14 +75,25 @@ export class GuestSession {
         this.setView(msg.view);
         return;
       case 'reject':
+        if (msg.reason === 'version') return this.finish('outdated');
         for (const cb of this.rejectListeners) cb(msg.reason, msg.clip);
         // Re-show the last accepted view so a dropped piece snaps back.
         if (this.view) this.setView(this.view);
         return;
       case 'full':
-        for (const cb of this.statusListeners) cb('full');
-        return;
+        return this.finish('full');
     }
+  }
+
+  /** The host refused this guest for good: stop reconnecting and say why. */
+  private finish(s: 'full' | 'outdated'): void {
+    this.emitStatus(s);
+    this.finished = true;
+    this.t.close();
+  }
+
+  private emitStatus(s: GuestStatus): void {
+    for (const cb of this.statusListeners) cb(s);
   }
 
   private setView(view: PlayerView): void {

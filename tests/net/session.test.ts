@@ -104,9 +104,9 @@ describe('host and guest over loopback', () => {
     const { gt, rejects } = setup();
     await flush();
     gt.send({ type: 'move', v: PROTOCOL_VERSION, from: 'z9', to: 'e4' } as never);
-    gt.send({ type: 'hello', v: PROTOCOL_VERSION + 1 });
+    gt.send({ type: 'hello', v: PROTOCOL_VERSION, guest: 'NOT VALID' });
     await flush();
-    expect(rejects).toEqual(['bad-message', 'version']);
+    expect(rejects).toEqual(['bad-message', 'bad-message']);
   });
 
   it('handles promotion requests', async () => {
@@ -134,7 +134,7 @@ describe('host and guest over loopback', () => {
     host.attachGuest(ht);
     const seqs: number[] = [];
     gt.onMessage((m) => seqs.push((m as HostMessage).seq));
-    gt.send({ type: 'hello', v: PROTOCOL_VERSION });
+    gt.send({ type: 'hello', v: PROTOCOL_VERSION, guest: 'guest0001' });
     await flush();
     gt.send({ type: 'move', v: PROTOCOL_VERSION, from: 'e2', to: 'e4' });
     gt.send({ type: 'move', v: PROTOCOL_VERSION, from: 'e2', to: 'e4' });
