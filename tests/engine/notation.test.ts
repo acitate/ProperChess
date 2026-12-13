@@ -1,6 +1,7 @@
 import { Chess } from 'chess.js';
 import { describe, expect, it } from 'vitest';
-import { formatEntry, toRows } from '../../src/engine/notation';
+import { formatEntry } from '../../src/engine/notation';
+import { toRows } from '../../src/shared/moveRows';
 import { playSan } from '../helpers';
 
 const GAMES: Record<string, string> = {
