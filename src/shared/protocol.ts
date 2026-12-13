@@ -1,6 +1,6 @@
 import type { ClipId } from './clips';
 import type { CutsceneDescriptor } from './events';
-import type { PromotionType } from './types';
+import type { PromotionType, Square } from './types';
 import { isSquare } from './types';
 import type { PlayerView, ViewMove } from './view';
 
@@ -20,6 +20,8 @@ export type GuestMessage =
   | { type: 'hello'; v: number; guest: string }
   | ({ type: 'move'; v: number } & ViewMove)
   | { type: 'resign'; v: number }
+  /** The victim selected a piece that reacts (a striking pawn). */
+  | { type: 'poke'; v: number; square: Square }
   /** The guest finished the cutscene of the update with this seq. */
   | { type: 'cutsceneDone'; v: number; seq: number };
 
@@ -34,7 +36,9 @@ export type HostMessage =
       clips?: ClipId[];
     }
   | { type: 'reject'; v: number; seq: number; reason: RejectReason; clip?: ClipId }
-  | { type: 'full'; v: number; seq: number };
+  | { type: 'full'; v: number; seq: number }
+  /** Narration not tied to a new view (a reaction to a poke). */
+  | { type: 'narrate'; v: number; seq: number; clips: ClipId[] };
 
 export type Message = GuestMessage | HostMessage;
 
@@ -62,6 +66,9 @@ export function parseGuestMessage(raw: unknown): GuestMessage | null {
       return { type: 'hello', v: m.v, guest: m.guest };
     case 'resign':
       return { type: 'resign', v: m.v };
+    case 'poke':
+      if (!isSquare(m.square)) return null;
+      return { type: 'poke', v: m.v, square: m.square };
     case 'cutsceneDone':
       if (typeof m.seq !== 'number' || !Number.isInteger(m.seq)) return null;
       return { type: 'cutsceneDone', v: m.v, seq: m.seq };

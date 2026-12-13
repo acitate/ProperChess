@@ -9,6 +9,7 @@ import {
 import type { EventOptions } from '../engine/events';
 import { applyMove, resign, startGame } from '../engine/game';
 import { projectView } from '../engine/projection';
+import { findMove, moveSet } from '../engine/rules';
 import { createInitialState } from '../engine/state';
 import type { GameState } from '../engine/state';
 import { PROTOCOL_VERSION, parseGuestMessage } from '../shared/protocol';
@@ -72,6 +73,9 @@ export class HostSession {
   /** The guest's cutscene the host waits for before accepting its moves. */
   private awaiting: { seq: number; until: number } | null = null;
   private readonly guestListeners = new Set<(connected: boolean) => void>();
+  private readonly narrateListeners = new Set<(clips: ClipId[]) => void>();
+  /** Reaction lines already played this turn (each plays at most once per turn). */
+  private turnClips: { ply: number; clips: Set<ClipId> } = { ply: -1, clips: new Set() };
   readonly players: Record<Color, PlayerInfo>;
 
   constructor(opts: HostOptions = {}) {
@@ -90,6 +94,12 @@ export class HostSession {
 
   get guestConnected(): boolean {
     return this.guest?.open ?? false;
+  }
+
+  /** Narration for the host's screen that comes without a new view. */
+  onNarrate(cb: (clips: ClipId[]) => void): () => void {
+    this.narrateListeners.add(cb);
+    return () => this.narrateListeners.delete(cb);
   }
 
   /** Subscribe to the guest connecting and disconnecting. */
@@ -236,6 +246,15 @@ export class HostSession {
 
   private handleGuestMessage(t: Transport, msg: Exclude<GuestMessage, { type: 'hello' }>): void {
     switch (msg.type) {
+      case 'poke': {
+        // A striking pawn was selected: it refuses, once per turn out loud.
+        const s = this.state;
+        if (s.result || s.turn !== GUEST_COLOR || !moveSet(s).reactions.includes(msg.square)) return;
+        if (!this.onceThisTurn('strike_click')) return;
+        this.notifyNarrate(['strike_click']);
+        this.send(t, { type: 'narrate', clips: ['strike_click'] });
+        return;
+      }
       case 'cutsceneDone':
         if (this.awaiting && msg.seq >= this.awaiting.seq) this.awaiting = null;
         return;
@@ -246,7 +265,13 @@ export class HostSession {
         const req: ViewMove = { from: msg.from, to: msg.to };
         if (msg.promotion) req.promotion = msg.promotion;
         const out = applyMove(this.state, req, this.now());
-        if (!out) return this.reject(t, 'illegal');
+        if (!out) {
+          // A capture during the Truce: refused, with a line both players hear.
+          const refused = findMove(moveSet(this.state).refused, req);
+          const clip = refused && this.onceThisTurn('truce_blocked') ? 'truce_blocked' : undefined;
+          if (clip) this.notifyNarrate([clip]);
+          return this.reject(t, 'illegal', clip);
+        }
         this.commit(out.state, { clips: out.clips });
         return;
       }
@@ -291,8 +316,21 @@ export class HostSession {
     for (const cb of this.listeners) cb(u);
   }
 
-  private reject(t: Transport, reason: RejectReason): void {
-    this.send(t, { type: 'reject', reason });
+  private reject(t: Transport, reason: RejectReason, clip?: ClipId): void {
+    this.send(t, clip ? { type: 'reject', reason, clip } : { type: 'reject', reason });
+  }
+
+  /** True the first time a line is asked for in the current turn. */
+  private onceThisTurn(clip: ClipId): boolean {
+    const ply = this.state.moveList.length;
+    if (this.turnClips.ply !== ply) this.turnClips = { ply, clips: new Set() };
+    if (this.turnClips.clips.has(clip)) return false;
+    this.turnClips.clips.add(clip);
+    return true;
+  }
+
+  private notifyNarrate(clips: ClipId[]): void {
+    for (const cb of this.narrateListeners) cb(clips);
   }
 
   private send(t: Transport, msg: DistributiveOmit<HostMessage, 'v' | 'seq'>): number {

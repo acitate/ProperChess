@@ -2,6 +2,7 @@ import { PROTOCOL_VERSION } from '../shared/protocol';
 import type { GuestMessage, HostMessage, RejectReason } from '../shared/protocol';
 import type { ClipId } from '../shared/clips';
 import type { ViewUpdate } from '../shared/events';
+import type { Square } from '../shared/types';
 import type { PlayerView, ViewMove } from '../shared/view';
 import { randomToken } from './ids';
 import type { Transport, TransportStatus } from './transport';
@@ -26,6 +27,7 @@ export class GuestSession {
   private readonly updateListeners = new Set<(u: GuestUpdate) => void>();
   private readonly rejectListeners = new Set<(reason: RejectReason, clip?: ClipId) => void>();
   private readonly statusListeners = new Set<(s: GuestStatus) => void>();
+  private readonly narrateListeners = new Set<(clips: ClipId[]) => void>();
   private finished = false;
 
   /**
@@ -77,6 +79,17 @@ export class GuestSession {
     this.send({ type: 'resign' });
   }
 
+  /** The victim selected a reacting piece. */
+  poke(square: Square): void {
+    this.send({ type: 'poke', square });
+  }
+
+  /** Narration the host sends outside of an update. */
+  onNarrate(cb: (clips: ClipId[]) => void): () => void {
+    this.narrateListeners.add(cb);
+    return () => this.narrateListeners.delete(cb);
+  }
+
   /** Tell the host the cutscene of update `seq` has finished here. */
   cutsceneDone(seq: number): void {
     this.send({ type: 'cutsceneDone', seq });
@@ -105,6 +118,9 @@ export class GuestSession {
         return;
       case 'full':
         return this.finish('full');
+      case 'narrate':
+        for (const cb of this.narrateListeners) cb(msg.clips);
+        return;
     }
   }
 

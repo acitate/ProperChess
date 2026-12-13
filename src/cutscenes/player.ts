@@ -9,7 +9,8 @@ import type { Stage } from './stage';
 
 type Script<K extends CutsceneEventId> = (stage: Stage, params: CutsceneParamsMap[K]) => gsap.core.Timeline;
 
-const SCRIPTS: { [K in CutsceneEventId]: Script<K> } = {
+/** Animation per event. An event without one still plays its narration. */
+const SCRIPTS: { [K in CutsceneEventId]?: Script<K> } = {
   rookInversion,
   airStrike,
   queenInsurance,
@@ -30,7 +31,8 @@ export async function playCutscene(
   const narrated = narration.say(desc.clips);
   let tl: gsap.core.Timeline;
   try {
-    tl = (SCRIPTS[desc.eventId] as Script<CutsceneEventId>)(stage, desc.params);
+    const script = SCRIPTS[desc.eventId] as Script<CutsceneEventId> | undefined;
+    tl = script ? script(stage, desc.params) : gsap.timeline();
   } catch (err) {
     console.error('Cutscene failed', desc.eventId, err);
     tl = gsap.timeline();

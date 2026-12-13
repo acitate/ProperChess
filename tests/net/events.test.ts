@@ -30,7 +30,7 @@ describe('events over the connection', () => {
   it('sends both players the new view with the cutscene', async () => {
     const { host, hostUpdates, guestUpdates } = setup();
     await flush();
-    expect(host.availableEvents()).toEqual(['rookInversion', 'airStrike']);
+    expect(host.availableEvents()).toEqual(['rookInversion', 'christmasTruce', 'pawnStrike', 'lightsOut', 'airStrike']);
     expect(host.eventTargets('airStrike', [])).toContain('d3');
     expect(host.useEvent('airStrike', ['d3'])).toBe(true);
     await flush();
@@ -98,5 +98,45 @@ describe('events over the connection', () => {
     host.move({ from: 'e7', to: 'e5' });
     await flush();
     expect(guestUpdates.at(-1)!.clips).toBeUndefined();
+  });
+
+  it('refuses a capture during the truce with a line both players hear, once per turn', async () => {
+    const { host, guest, guestUpdates } = setup('r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 2 8');
+    const rejects: [RejectReason, string | undefined][] = [];
+    guest.onReject((r, clip) => rejects.push([r, clip]));
+    const hostHeard: string[][] = [];
+    host.onNarrate((c) => hostHeard.push(c));
+    await flush();
+    host.useEvent('christmasTruce', []);
+    await flush();
+    guest.cutsceneDone(guestUpdates.at(-1)!.seq);
+    expect(guestUpdates.at(-1)!.view.refusedMoves).toEqual([{ from: 'f3', to: 'e5' }]);
+    guest.requestMove({ from: 'f3', to: 'e5' });
+    guest.requestMove({ from: 'f3', to: 'e5' });
+    await flush();
+    expect(rejects).toEqual([
+      ['illegal', 'truce_blocked'],
+      ['illegal', undefined],
+    ]);
+    expect(hostHeard).toEqual([['truce_blocked']]);
+    expect(host.gameState.turn).toBe('w');
+  });
+
+  it('answers a poke on a striking pawn with a line, once per turn', async () => {
+    const { host, guest, guestUpdates } = setup();
+    const guestHeard: string[][] = [];
+    const hostHeard: string[][] = [];
+    guest.onNarrate((c) => guestHeard.push(c));
+    host.onNarrate((c) => hostHeard.push(c));
+    await flush();
+    host.useEvent('pawnStrike', []);
+    await flush();
+    guest.cutsceneDone(guestUpdates.at(-1)!.seq);
+    guest.poke('d3'); // not a pawn: ignored
+    guest.poke('a2');
+    guest.poke('b2');
+    await flush();
+    expect(guestHeard).toEqual([['strike_click']]);
+    expect(hostHeard).toEqual([['strike_click']]);
   });
 });

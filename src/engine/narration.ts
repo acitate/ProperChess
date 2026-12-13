@@ -22,7 +22,7 @@ export function narrateMove(
     return true;
   };
 
-  if (color === 'w' && !before.moveList.some((e) => e.color === 'w')) {
+  if (color === 'w' && before.fullmoveNumber === 1 && !before.moveList.some((e) => e.color === 'w')) {
     clips.push(move.san === 'e4' ? 'start' : 'start_alt');
   }
 

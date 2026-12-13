@@ -3,6 +3,7 @@ import type { Color, Square } from '../shared/types';
 import { otherColor } from '../shared/types';
 import { switchTo } from './clocks';
 import { evaluateEnd } from './gameEnd';
+import { countVictimTurn, hasModifier } from './modifiers';
 import { narrateMove } from './narration';
 import { entry, withSuffix } from './notation';
 import { chessFor, findMove, legalMoves, positionKey } from './rules';
@@ -61,6 +62,19 @@ export function applyMove(s: GameState, req: MoveRequest, now: number): MoveOutc
   next.turn = otherColor(color);
   next.lastAction = [move.from, move.to];
 
+  // Lines tied to events win over the normal-move lines of the same turn.
+  const eventClips: ClipId[] = [];
+  if (color === 'w') eventClips.push(...countVictimTurn(next));
+  if (
+    color === 'b' &&
+    move.capturedId &&
+    hasModifier(s, 'truce') &&
+    !next.playedClips.clips.includes('truce_betrayal')
+  ) {
+    next.playedClips = { ...next.playedClips, clips: [...next.playedClips.clips, 'truce_betrayal'] };
+    eventClips.push('truce_betrayal');
+  }
+
   const chess = chessFor(next);
   const nextMoves = legalMoves(next, chess);
   next.repetition = [...s.repetition, positionKey(next, nextMoves)];
@@ -70,7 +84,9 @@ export function applyMove(s: GameState, req: MoveRequest, now: number): MoveOutc
   const mate = next.result?.reason === 'checkmate';
   next.moveList = [...s.moveList, entry(s.fullmoveNumber, color, withSuffix(move.san, check, mate))];
   next.clocks = switchTo(next.clocks, next.result ? null : next.turn, now);
-  const clips = narrateMove(s, next, move, check);
+  // Called even when its lines are dropped, so once-per-game lines are used up.
+  const moveClips = narrateMove(s, next, move, check);
+  const clips = eventClips.length > 0 ? eventClips : moveClips;
 
   return { state: next, move, clips };
 }

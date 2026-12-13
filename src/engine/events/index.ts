@@ -9,13 +9,24 @@ import { chessFor, isAttacked, legalMoves, positionKey } from '../rules';
 import { cloneState, piecesOf } from '../state';
 import type { GameState } from '../state';
 import { airStrike } from './airStrike';
+import { christmasTruce } from './christmasTruce';
+import { lightsOut } from './lightsOut';
+import { pawnStrike } from './pawnStrike';
 import { hrPromotion } from './hrPromotion';
 import { queenInsurance } from './queenInsurance';
 import { rookInversion } from './rookInversion';
 import type { EventDef } from './types';
 
 /** Events in the order the troller's panel lists them. */
-const DEFS: readonly EventDef[] = [rookInversion, airStrike, queenInsurance, hrPromotion];
+const DEFS: readonly EventDef[] = [
+  rookInversion,
+  christmasTruce,
+  pawnStrike,
+  lightsOut,
+  airStrike,
+  queenInsurance,
+  hrPromotion,
+];
 
 const BY_ID = new Map<EventId, EventDef>(DEFS.map((d) => [d.id, d]));
 
@@ -50,7 +61,10 @@ export function validInputs(s: GameState, id: EventId, opts: EventOptions = {}):
   if (opts.force) return inputs;
   if (!def.gate(s)) return [];
   if (!def.repeatable && (s.usedEvents[id] ?? 0) > 0) return [];
-  return inputs.filter((input) => isValidAfterEvent(afterEvent(s, def, input)));
+  return inputs.filter((input) => {
+    const after = afterEvent(s, def, input);
+    return isValidAfterEvent(after) && (def.allowedAfter?.(after) ?? true);
+  });
 }
 
 export function isEventAvailable(s: GameState, id: EventId): boolean {

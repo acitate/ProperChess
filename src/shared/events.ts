@@ -46,6 +46,12 @@ export interface CutsceneParamsMap {
   airStrike: { square: Square; pieceId: PieceId };
   queenInsurance: { square: Square };
   hrPromotion: { square: Square; pieceId: PieceId };
+  /** The head-to-head pawn pair that plays football. */
+  christmasTruce: { white: Square; black: Square; whiteId: PieceId; blackId: PieceId };
+  /** White's pawns, and the one nearest White's king (it holds the monarchy sign). */
+  pawnStrike: { pawns: Square[]; monarchist: Square | null };
+  /** Only the victim's screen goes dark. */
+  lightsOut: { dark: boolean };
 }
 
 export type CutsceneEventId = keyof CutsceneParamsMap;

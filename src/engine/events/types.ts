@@ -16,6 +16,8 @@ export interface EventDef {
   repeatable?: boolean;
   /** The event's own conditions that do not depend on the input (move number, ...). */
   gate(s: GameState): boolean;
+  /** An extra condition on the position after the event (besides the shared validation). */
+  allowedAfter?(after: GameState): boolean;
   /** Every input that fits the event's shape, before validation. */
   inputs(s: GameState): Square[][];
   /** The event's own change, made to a copy of the state. */

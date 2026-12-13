@@ -4,6 +4,8 @@ import type { PieceId, PromotionType, Square } from '../shared/types';
 import { toFen, placementOf, castlingOf } from './fen';
 import { pieceAt } from './state';
 import type { GameState } from './state';
+import { restrictMoves } from './modifiers';
+import type { MoveSet } from './modifiers';
 import { stripSuffix } from './notation';
 
 /** A legal normal move, as the engine sees it. */
@@ -35,12 +37,19 @@ export function chessFor(s: GameState): Chess {
   return new Chess(toFen(s));
 }
 
-/**
- * Legal normal moves for the side to move.
- * Later phases filter these further (modifiers, mech) and add the Golf Swing.
- */
+/** Legal normal moves for the side to move, with the active modifiers applied. */
 export function legalMoves(s: GameState, chess: Chess = chessFor(s)): EngineMove[] {
-  if (s.result) return [];
+  return moveSet(s, chess).legal;
+}
+
+/** Legal moves plus what the modifiers refuse or react to (see modifiers.ts). */
+export function moveSet(s: GameState, chess: Chess = chessFor(s)): MoveSet {
+  if (s.result) return { legal: [], refused: [], reactions: [] };
+  return restrictMoves(s, chessMoves(s, chess));
+}
+
+/** Every move chess.js allows, before any modifier. */
+export function chessMoves(s: GameState, chess: Chess = chessFor(s)): EngineMove[] {
   return chess.moves({ verbose: true }).map((m) => {
     const from = m.from as Square;
     const to = m.to as Square;

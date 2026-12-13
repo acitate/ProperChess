@@ -1,7 +1,10 @@
-import type { Color, PieceType } from '../shared/types';
-import type { PlayerInfo, PlayerView, ViewMove, ViewPiece } from '../shared/view';
+import type { Color, PieceType, Square } from '../shared/types';
+import { ALL_SQUARES, FILES, fileOf, rankOf } from '../shared/types';
+import type { EffectKind, PlayerInfo, PlayerView, ViewMove, ViewPiece } from '../shared/view';
 import { remainingAt } from './clocks';
-import { chessFor, legalMoves } from './rules';
+import { hasModifier } from './modifiers';
+import { chessFor, moveSet } from './rules';
+import type { EngineMove } from './rules';
 import { piecesOf } from './state';
 import type { GameState } from './state';
 
@@ -19,7 +22,9 @@ export function projectView(
   players: Record<Color, PlayerInfo>,
 ): PlayerView {
   const chess = chessFor(s);
-  const pieces: ViewPiece[] = Object.values(s.pieces).map((p) => ({
+  const visible = viewer === 'w' && !s.result && hasModifier(s, 'outage') ? outageVisible(s) : null;
+  const seen = (sq: Square) => visible === null || visible.includes(sq);
+  const pieces: ViewPiece[] = Object.values(s.pieces).filter((p) => seen(p.square)).map((p) => ({
     id: p.id,
     type: p.type,
     color: p.color,
@@ -27,12 +32,20 @@ export function projectView(
     inverted: s.inverted.includes(p.id),
   }));
 
+  const toView = (m: EngineMove): ViewMove =>
+    m.promotion ? { from: m.from, to: m.to, promotion: m.promotion } : { from: m.from, to: m.to };
   let legal: ViewMove[] = [];
+  let refused: ViewMove[] = [];
+  let reactions: Square[] = [];
   if (!s.result && s.turn === viewer) {
-    legal = legalMoves(s, chess).map((m) =>
-      m.promotion ? { from: m.from, to: m.to, promotion: m.promotion } : { from: m.from, to: m.to },
-    );
+    const set = moveSet(s, chess);
+    legal = set.legal.map(toView);
+    refused = set.refused.map(toView);
+    reactions = [...set.reactions];
   }
+  const effects: EffectKind[] = s.modifiers
+    .filter((m) => m.turnsLeft > 0 && (m.kind !== 'outage' || viewer === 'w'))
+    .map((m) => m.kind);
 
   const king = piecesOf(s, s.turn, 'k')[0];
   const check = king && chess.inCheck() ? king.square : null;
@@ -42,7 +55,12 @@ export function projectView(
     turn: s.turn,
     pieces,
     legalMoves: legal,
-    lastAction: [...s.lastAction],
+    refusedMoves: refused,
+    reactions,
+    effects,
+    visible,
+    // In the dark the victim does not see where Black's last action was.
+    lastAction: visible ? [] : [...s.lastAction],
     check,
     moveList: s.moveList.map((e) => ({ moveNumber: e.moveNumber, color: e.color, text: e.text })),
     clocks: {
@@ -72,4 +90,21 @@ export function missingPieces(s: GameState, color: Color): PieceType[] {
     for (let i = 0; i < gone; i++) out.push(t);
   }
   return out;
+}
+
+/** Lights Out: White's pieces, their squares and the 8 squares around each. */
+export function outageVisible(s: GameState): Square[] {
+  const lit = new Set<Square>();
+  for (const p of piecesOf(s, 'w')) {
+    const f = FILES.indexOf(fileOf(p.square));
+    const r = rankOf(p.square);
+    for (let df = -1; df <= 1; df++) {
+      for (let dr = -1; dr <= 1; dr++) {
+        const file = FILES[f + df];
+        const rank = r + dr;
+        if (file && rank >= 1 && rank <= 8) lit.add(`${file}${rank}` as Square);
+      }
+    }
+  }
+  return ALL_SQUARES.filter((sq) => lit.has(sq));
 }

@@ -24,6 +24,9 @@ export interface ViewMove {
   promotion?: PromotionType;
 }
 
+/** Ongoing effects a screen shows: snow, strike costumes, the outage darkness. */
+export type EffectKind = 'truce' | 'strike' | 'outage';
+
 export interface PlayerInfo {
   label: string;
   rating: number;
@@ -44,6 +47,17 @@ export interface PlayerView {
   pieces: ViewPiece[];
   /** Moves the viewer may make right now; empty when it is not their turn. */
   legalMoves: ViewMove[];
+  /**
+   * Moves the viewer may try but the host will refuse with a line (captures
+   * during the Truce). The board offers them like legal moves.
+   */
+  refusedMoves: ViewMove[];
+  /** Own pieces that react when selected instead of showing moves (striking pawns). */
+  reactions: Square[];
+  /** Ongoing effects to draw. */
+  effects: EffectKind[];
+  /** Squares the viewer can see, or null for the whole board (Lights Out hides the rest). */
+  visible: Square[] | null;
   lastAction: Square[];
   /** Square of the king in check, if any. */
   check: Square | null;
@@ -63,14 +77,18 @@ export const PLAYER_VIEW_KEYS = [
   'check',
   'clocks',
   'craters',
+  'effects',
   'lastAction',
   'legalMoves',
   'missing',
   'moveList',
   'pieces',
   'players',
+  'reactions',
+  'refusedMoves',
   'result',
   'turn',
+  'visible',
   'you',
 ] as const satisfies readonly (keyof PlayerView)[];
 
