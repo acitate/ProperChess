@@ -16,7 +16,8 @@
     "preview": "vite preview",
     "signal": "peerjs --port 9000 --path /properchess",
     "fetch:pieces": "node scripts/fetch-pieces.mjs",
-    "deploy": "npm run typecheck && npm test && vite build && gh-pages -d dist"
+    "deploy": "npm run typecheck && npm test && vite build && gh-pages -d dist",
+    "render:music": "node scripts/render-music.mjs"
   },
   "dependencies": {
     "chess.js": "^1.4.0",

@@ -1,60 +1,22 @@
 /**
- * Music-box versions of two public-domain tunes, synthesized with the Web
- * Audio API (no recordings): "Silent Night" (Gruber, 1818) for the Christmas
- * Truce and "The Internationale" (Degeyter, 1888) for the Pawn Strike.
+ * Looping background music: public/audio/music/<tune>.wav. "Silent Night"
+ * plays during the Christmas Truce and "The Internationale" during the Pawn
+ * Strike. Both are public-domain compositions; the files are music-box
+ * renderings made by scripts/render-music.mjs and can be replaced by any
+ * recording with the same name. A file that fails to load plays as silence.
  */
 
 export type Tune = 'carol' | 'internationale';
 
-/** [note, beats]; null is a rest. */
-type Note = [string | null, number];
-
-const SILENT_NIGHT: Note[] = [
-  ['G4', 1.5], ['A4', 0.5], ['G4', 1], ['E4', 3],
-  ['G4', 1.5], ['A4', 0.5], ['G4', 1], ['E4', 3],
-  ['D5', 2], ['D5', 1], ['B4', 3],
-  ['C5', 2], ['C5', 1], ['G4', 3],
-  ['A4', 2], ['A4', 1], ['C5', 1.5], ['B4', 0.5], ['A4', 1],
-  ['G4', 1.5], ['A4', 0.5], ['G4', 1], ['E4', 3],
-  ['A4', 2], ['A4', 1], ['C5', 1.5], ['B4', 0.5], ['A4', 1],
-  ['G4', 1.5], ['A4', 0.5], ['G4', 1], ['E4', 3],
-  ['D5', 2], ['D5', 1], ['F5', 1.5], ['D5', 0.5], ['B4', 1],
-  ['C5', 3], ['E5', 3],
-  ['C5', 1.5], ['G4', 0.5], ['E4', 1], ['G4', 1.5], ['F4', 0.5], ['D4', 1],
-  ['C4', 6],
-];
-
-const INTERNATIONALE: Note[] = [
-  ['G4', 1],
-  ['C5', 1.5], ['B4', 0.5], ['D5', 1], ['C5', 1],
-  ['G4', 1], ['E4', 1], ['A4', 2],
-  ['F4', 2], [null, 1], ['A4', 1],
-  ['D5', 1.5], ['C5', 0.5], ['B4', 1], ['A4', 1],
-  ['G4', 1], ['F4', 1], ['E4', 2],
-  [null, 1], ['G4', 1],
-  ['C5', 1.5], ['B4', 0.5], ['D5', 1], ['C5', 1],
-  ['G4', 1], ['E4', 1], ['A4', 2],
-  ['F4', 1.5], ['A4', 0.5], ['D5', 1], ['C5', 1],
-  ['B4', 1], ['D5', 1], ['F5', 1], ['E5', 1],
-  ['C5', 3], [null, 1],
-];
-
-const TUNES: Record<Tune, { notes: Note[]; bpm: number }> = {
-  carol: { notes: SILENT_NIGHT, bpm: 100 },
-  internationale: { notes: INTERNATIONALE, bpm: 112 },
-};
-
-const SEMITONES: Record<string, number> = { C: -9, D: -7, E: -5, F: -4, G: -2, A: 0, B: 2 };
-
-function frequency(note: string): number {
-  const m = /^([A-G])(#|b)?(\d)$/.exec(note);
-  if (!m) throw new Error(`Bad note ${note}`);
-  const semis = SEMITONES[m[1]!]! + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0) + (Number(m[3]) - 4) * 12;
-  return 440 * 2 ** (semis / 12);
-}
+const TUNES: readonly Tune[] = ['carol', 'internationale'];
+const BASE = import.meta.env.BASE_URL;
+const VOLUME = 0.5;
 
 let ctx: AudioContext | null = null;
-let current: { tune: Tune; timer: number; master: GainNode } | null = null;
+const buffers = new Map<Tune, Promise<AudioBuffer | null>>();
+/** The tune that should be playing now, whether or not its file has loaded. */
+let wanted: Tune | null = null;
+let current: { tune: Tune; source: AudioBufferSourceNode; gain: GainNode } | null = null;
 
 function context(): AudioContext | null {
   if (!ctx) {
@@ -67,63 +29,59 @@ function context(): AudioContext | null {
   return ctx;
 }
 
-/** Call on the player's first interaction: browsers start audio suspended. */
-export function resumeMusic(): void {
-  void context()?.resume();
+function load(tune: Tune): Promise<AudioBuffer | null> {
+  let p = buffers.get(tune);
+  if (!p) {
+    const ac = context();
+    p = !ac
+      ? Promise.resolve(null)
+      : fetch(`${BASE}audio/music/${tune}.wav`)
+          .then((res) => (res.ok ? res.arrayBuffer() : Promise.reject(new Error(res.statusText))))
+          .then((data) => ac.decodeAudioData(data))
+          .catch((err: unknown) => {
+            console.warn(`Music ${tune} unavailable`, err);
+            return null;
+          });
+    buffers.set(tune, p);
+  }
+  return p;
 }
 
-/** One music-box note: a sine with a quiet octave partial and a quick decay. */
-function pling(ac: AudioContext, out: AudioNode, freq: number, at: number): void {
-  for (const [mult, level] of [[1, 0.22], [2, 0.06], [3, 0.025]] as const) {
-    const osc = ac.createOscillator();
-    const gain = ac.createGain();
-    osc.type = 'sine';
-    osc.frequency.value = freq * mult;
-    gain.gain.setValueAtTime(0, at);
-    gain.gain.linearRampToValueAtTime(level, at + 0.005);
-    gain.gain.exponentialRampToValueAtTime(0.0001, at + 1.4 / mult);
-    osc.connect(gain).connect(out);
-    osc.start(at);
-    osc.stop(at + 1.5);
-  }
+/** Call on the player's first interaction: browsers start audio suspended. Starts loading the music. */
+export function resumeMusic(): void {
+  void context()?.resume();
+  for (const tune of TUNES) void load(tune);
 }
 
 /** Loop a tune until stopMusic() or another tune. Playing the same tune again does nothing. */
 export function playMusic(tune: Tune): void {
-  if (current?.tune === tune) return;
+  if (wanted === tune) return;
   stopMusic();
-  const ac = context();
-  if (!ac) return;
-  const { notes, bpm } = TUNES[tune];
-  const beat = 60 / bpm;
-  const master = ac.createGain();
-  master.gain.value = 0.7;
-  master.connect(ac.destination);
-
-  let index = 0;
-  let next = ac.currentTime + 0.1;
-  // Schedule well ahead: background tabs run timers only about once a second.
-  const schedule = (): void => {
-    while (next < ac.currentTime + 1.5) {
-      const [name, beats] = notes[index]!;
-      if (name) pling(ac, master, frequency(name), next);
-      next += beats * beat;
-      index = (index + 1) % notes.length;
-      if (index === 0) next += beat; // a breath before the tune repeats
-    }
-  };
-  schedule();
-  current = { tune, timer: window.setInterval(schedule, 250), master };
+  wanted = tune;
+  void load(tune).then((buffer) => {
+    const ac = context();
+    if (!buffer || !ac || wanted !== tune || current) return;
+    const gain = ac.createGain();
+    gain.gain.setValueAtTime(0, ac.currentTime);
+    gain.gain.linearRampToValueAtTime(VOLUME, ac.currentTime + 0.5);
+    gain.connect(ac.destination);
+    const source = ac.createBufferSource();
+    source.buffer = buffer;
+    source.loop = true;
+    source.connect(gain);
+    source.start();
+    current = { tune, source, gain };
+  });
 }
 
 export function stopMusic(): void {
+  wanted = null;
   if (!current) return;
-  window.clearInterval(current.timer);
-  const { master } = current;
+  const { source, gain } = current;
   current = null;
   const ac = context();
   if (!ac) return;
-  // Fade out instead of cutting off notes mid-ring.
-  master.gain.setTargetAtTime(0, ac.currentTime, 0.3);
-  setTimeout(() => master.disconnect(), 2000);
+  // Fade out instead of cutting off a note mid-ring.
+  gain.gain.setTargetAtTime(0, ac.currentTime, 0.3);
+  source.stop(ac.currentTime + 2);
 }
