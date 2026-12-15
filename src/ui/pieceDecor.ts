@@ -1,7 +1,6 @@
 import type { ViewPiece } from '../shared/view';
 import { svgEl } from './dom';
-
-const BASE = import.meta.env.BASE_URL;
+import { spriteArt } from './sprites';
 
 /**
  * Extra art on a piece, inside its body so it moves, spins and shakes with
@@ -26,18 +25,20 @@ export function decorate(body: SVGGElement, p: Pick<ViewPiece, 'look' | 'badge'>
 
 function drawSpy(body: SVGGElement): void {
   const g = svgEl('g', { class: 'look look-spy' }, body);
+  const ph = svgEl('g', {}, g);
   // Glasses over the pawn's head, a big mustache under them.
-  for (const cx of [44, 56]) svgEl('circle', { cx, cy: 27, r: 5, fill: 'rgba(200,230,255,0.5)', stroke: '#111', 'stroke-width': 2 }, g);
-  svgEl('line', { x1: 49, y1: 27, x2: 51, y2: 27, stroke: '#111', 'stroke-width': 2 }, g);
-  svgEl('path', { d: 'M38 36 Q44 31 50 35 Q56 31 62 36 Q56 40 50 37 Q44 40 38 36 Z', fill: '#2b1a10' }, g);
-  svgEl('image', { href: `${BASE}sprites/disguise.svg`, width: 100, height: 100 }, g);
+  for (const cx of [44, 56]) svgEl('circle', { cx, cy: 27, r: 5, fill: 'rgba(200,230,255,0.5)', stroke: '#111', 'stroke-width': 2 }, ph);
+  svgEl('line', { x1: 49, y1: 27, x2: 51, y2: 27, stroke: '#111', 'stroke-width': 2 }, ph);
+  svgEl('path', { d: 'M38 36 Q44 31 50 35 Q56 31 62 36 Q56 40 50 37 Q44 40 38 36 Z', fill: '#2b1a10' }, ph);
+  spriteArt(g, 'disguise', { width: 100, height: 100 }, [ph]);
 }
 
 function drawSword(body: SVGGElement): void {
   const g = svgEl('g', { class: 'look look-sword' }, body);
-  svgEl('line', { x1: 70, y1: 62, x2: 88, y2: 14, stroke: '#c9ced6', 'stroke-width': 4, 'stroke-linecap': 'round' }, g);
-  svgEl('line', { x1: 64, y1: 54, x2: 80, y2: 60, stroke: '#7a5530', 'stroke-width': 4, 'stroke-linecap': 'round' }, g);
-  svgEl('image', { href: `${BASE}sprites/sword.svg`, width: 100, height: 100 }, g);
+  const ph = svgEl('g', {}, g);
+  svgEl('line', { x1: 70, y1: 62, x2: 88, y2: 14, stroke: '#c9ced6', 'stroke-width': 4, 'stroke-linecap': 'round' }, ph);
+  svgEl('line', { x1: 64, y1: 54, x2: 80, y2: 60, stroke: '#7a5530', 'stroke-width': 4, 'stroke-linecap': 'round' }, ph);
+  spriteArt(g, 'sword', { width: 100, height: 100 }, [ph]);
 }
 
 function drawBadge(body: SVGGElement, badge: 'spy' | 'cardboard'): void {
@@ -50,13 +51,14 @@ function drawBadge(body: SVGGElement, badge: 'spy' | 'cardboard'): void {
 /** The Megachessatron: about 2×2 squares, centered on its own square. */
 export function drawMech(parent: SVGGElement): SVGGElement {
   const g = svgEl('g', { class: 'look look-mech' }, parent);
-  svgEl('rect', { x: -40, y: -50, width: 180, height: 195, rx: 18, fill: '#3b3f46', stroke: '#111', 'stroke-width': 5 }, g);
-  svgEl('rect', { x: -15, y: -30, width: 130, height: 45, rx: 8, fill: '#1c1e22' }, g);
-  for (const cx of [20, 80]) svgEl('circle', { cx, cy: -8, r: 12, fill: '#ff3b2f' }, g);
-  for (const x of [-25, 75]) svgEl('rect', { x, y: 30, width: 50, height: 100, rx: 6, fill: '#565b63', stroke: '#111', 'stroke-width': 3 }, g);
-  const t = svgEl('text', { x: 50, y: 150 - 18, 'text-anchor': 'middle', 'font-size': 15, 'font-weight': 900, fill: '#ffd54a', 'letter-spacing': 1 }, g);
+  const ph = svgEl('g', {}, g);
+  svgEl('rect', { x: -40, y: -50, width: 180, height: 195, rx: 18, fill: '#3b3f46', stroke: '#111', 'stroke-width': 5 }, ph);
+  svgEl('rect', { x: -15, y: -30, width: 130, height: 45, rx: 8, fill: '#1c1e22' }, ph);
+  for (const cx of [20, 80]) svgEl('circle', { cx, cy: -8, r: 12, fill: '#ff3b2f' }, ph);
+  for (const x of [-25, 75]) svgEl('rect', { x, y: 30, width: 50, height: 100, rx: 6, fill: '#565b63', stroke: '#111', 'stroke-width': 3 }, ph);
+  const t = svgEl('text', { x: 50, y: 150 - 18, 'text-anchor': 'middle', 'font-size': 15, 'font-weight': 900, fill: '#ffd54a', 'letter-spacing': 1 }, ph);
   t.textContent = 'MEGACHESSATRON';
-  svgEl('image', { href: `${BASE}sprites/mech.svg`, x: -50, y: -50, width: 200, height: 200 }, g);
+  spriteArt(g, 'mech', { x: -50, y: -50, width: 200, height: 200 }, [ph]);
   return g;
 }
 
@@ -65,7 +67,9 @@ export function drawGolfHint(body: SVGGElement): void {
   if (body.querySelector(':scope > .golf-hint')) return;
   const g = svgEl('g', { class: 'golf-hint' }, body);
   svgEl('circle', { cx: 50, cy: 52, r: 44, class: 'golf-ring' }, g);
-  svgEl('line', { x1: 80, y1: 18, x2: 92, y2: 84, stroke: '#ddd', 'stroke-width': 3.5, 'stroke-linecap': 'round' }, g);
-  svgEl('path', { d: 'M86 82 L100 80 L100 88 L88 89 Z', fill: '#c9ced6', stroke: '#333', 'stroke-width': 1.5 }, g);
-  svgEl('image', { href: `${BASE}sprites/golf-club.svg`, width: 100, height: 100 }, g);
+  const club = svgEl('g', {}, g);
+  svgEl('line', { x1: 80, y1: 18, x2: 92, y2: 84, stroke: '#ddd', 'stroke-width': 3.5, 'stroke-linecap': 'round' }, club);
+  svgEl('path', { d: 'M86 82 L100 80 L100 88 L88 89 Z', fill: '#c9ced6', stroke: '#333', 'stroke-width': 1.5 }, club);
+  // The ring stays: it is the hint. The art replaces only the club.
+  spriteArt(g, 'golf-club', { width: 100, height: 100 }, [club]);
 }
