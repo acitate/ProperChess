@@ -3,7 +3,7 @@ import { playSfx } from '../../audio/clips';
 import type { CutsceneParamsMap } from '../../shared/events';
 import { SQ } from '../../ui/board';
 import { svgEl } from '../../ui/dom';
-import { drawCrater, sprite } from '../../ui/sprites';
+import { drawCrater, playExplosion, sprite } from '../../ui/sprites';
 import { center } from '../stage';
 import type { Stage } from '../stage';
 
@@ -39,16 +39,6 @@ export function airStrike(stage: Stage, p: CutsceneParamsMap['airStrike']): gsap
   tl.set(bomb, { opacity: 0 }, boomAt);
   tl.set(blink, { opacity: 0 }, boomAt);
   tl.call(() => playSfx('explosion'), [], boomAt);
-  ['#ff5a1f', '#ffb347', '#fff3b0'].forEach((fill, i) => {
-    const c = svgEl('circle', { cx, cy, r: 75 - i * 18, fill, opacity: 0 }, fx);
-    tl.fromTo(
-      c,
-      { scale: 0, opacity: 1, svgOrigin: `${cx} ${cy}` },
-      { scale: 1.3, duration: 0.45, ease: 'power3.out' },
-      boomAt + i * 0.05,
-    );
-    tl.to(c, { opacity: 0, duration: 0.6 }, boomAt + 0.45);
-  });
   const body = stage.board.pieceBody(p.pieceId);
   if (body) tl.to(body, { opacity: 0, duration: 0.1 }, boomAt + 0.1);
   tl.fromTo(stage.board.el, { x: -7 }, { x: 7, duration: 0.05, repeat: 7, yoyo: true, clearProps: 'x' }, boomAt);
@@ -56,6 +46,8 @@ export function airStrike(stage: Stage, p: CutsceneParamsMap['airStrike']): gsap
   const crater = drawCrater(fx, x, y, SQ);
   gsap.set(crater, { opacity: 0 });
   tl.to(crater, { opacity: 1, duration: 0.4 }, boomAt + 0.4);
+  // Created last, so the fireball is in front of the crater.
+  playExplosion(tl, fx, cx, cy, 2.4 * SQ, boomAt);
   tl.to({}, { duration: 0.6 }); // let the smoke settle
   return tl;
 }

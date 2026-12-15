@@ -3,13 +3,15 @@ import { playSfx } from '../../audio/clips';
 import type { CutsceneParamsMap } from '../../shared/events';
 import { drawMech } from '../../ui/pieceDecor';
 import { svgEl } from '../../ui/dom';
+import { SQ } from '../../ui/board';
+import { playExplosion } from '../../ui/sprites';
 import { center } from '../stage';
 import type { Stage } from '../stage';
 
 /**
  * The three pawns slide to the anchor and stack up with heavy mechanical
  * sounds. A shadow grows over them, and the 2×2 Megachessatron drops from
- * above the window onto the stack: the screen shakes and dust flies.
+ * above the window onto the stack: an explosion, dust and a screen shake.
  */
 export function megachessatron(stage: Stage, p: CutsceneParamsMap['megachessatron']): gsap.core.Timeline {
   const tl = gsap.timeline();
@@ -55,6 +57,7 @@ export function megachessatron(stage: Stage, p: CutsceneParamsMap['megachessatro
   tl.to(mech, { scaleY: 1, scaleX: 1, duration: 0.5, ease: 'elastic.out(1, 0.4)' }, landAt + 0.08);
   tl.to(shadow, { opacity: 0, duration: 0.3 }, landAt + 0.2);
   dust(board.fx, tl, a.cx, a.y + 140, landAt);
+  playExplosion(tl, board.fx, a.cx, a.y + 120, 3 * SQ, landAt);
   const screen = (board.el.closest('.game') as HTMLElement | null) ?? board.el;
   shake(tl, screen, landAt);
 

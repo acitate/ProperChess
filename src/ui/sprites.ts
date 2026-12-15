@@ -1,3 +1,4 @@
+import type { gsap } from 'gsap';
 import { svgEl } from './dom';
 
 const BASE = import.meta.env.BASE_URL;
@@ -109,5 +110,37 @@ export function drawCrater(parent: SVGGElement, x: number, y: number, size: numb
     svgEl('circle', { cx: c + dx, cy: c + dy, r, fill: '#4a3b2a', opacity: 0.7 }, mark);
   }
   spriteArt(g, 'crater', { width: size, height: size }, [mark]);
+  return g;
+}
+
+const EXPLOSION_FRAMES = 16;
+const EXPLOSION_FPS = 24;
+/** Frame size in pixels, and the point in each frame the blast starts from. */
+const EXPLOSION_FRAME = { width: 71, height: 100, originX: 35.5, originY: 55 };
+
+/**
+ * The explosion animation, `public/sprites/explosion/1.png` to `16.png`,
+ * added to `tl` at `at` seconds. (x, y) is where the blast starts, in the
+ * coordinates of `parent`; `height` is the frame height there. All frames are
+ * created up front, hidden, so they have loaded by the time they show.
+ */
+export function playExplosion(
+  tl: gsap.core.Timeline,
+  parent: SVGGElement,
+  x: number,
+  y: number,
+  height: number,
+  at: number,
+): SVGGElement {
+  const f = EXPLOSION_FRAME;
+  const scale = height / f.height;
+  const g = svgEl('g', { class: 'explosion', 'pointer-events': 'none' }, parent);
+  const box = { x: x - f.originX * scale, y: y - f.originY * scale, width: f.width * scale, height };
+  const step = 1 / EXPLOSION_FPS;
+  for (let i = 0; i < EXPLOSION_FRAMES; i++) {
+    const frame = svgEl('image', { href: `${BASE}sprites/explosion/${i + 1}.png`, ...box, display: 'none' }, g);
+    tl.set(frame, { attr: { display: 'inline' } }, at + i * step);
+    tl.set(frame, { attr: { display: 'none' } }, at + (i + 1) * step);
+  }
   return g;
 }
