@@ -147,6 +147,12 @@ export class Board {
 
   // ---- hooks for cutscenes and the troller's panel -------------------------
 
+  /** Board units per CSS pixel, and the board's place on the screen. */
+  screenMetrics(): { rect: DOMRect; unitsPerPx: number } {
+    const rect = this.svg.getBoundingClientRect();
+    return { rect, unitsPerPx: rect.width > 0 ? SIZE / rect.width : 1 };
+  }
+
   /** Top-left corner of a square in board coordinates. */
   squareXY(sq: Square): { x: number; y: number } {
     return this.xy(sq);
