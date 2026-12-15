@@ -869,13 +869,11 @@ button {
   overflow: visible;
 }
 
-.stream {
+.stream-canvas {
   position: fixed;
-  top: 0;
-  width: 16px;
-  height: 0;
-  border-radius: 0 0 8px 8px;
-  background: linear-gradient(90deg, #d9b52c, #f7e27a 45%, #d9b52c);
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
   pointer-events: none;
   z-index: 110;
 }

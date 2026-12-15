@@ -127,14 +127,15 @@ export class Board {
       if (!body) continue;
       const p = this.view?.pieces.find((x) => x.id === id);
       gsap.killTweensOf(body);
+      const base = p?.inverted ? 180 : 0;
       if (p?.type === 'k' && p.color === 'w') {
-        gsap.to(body, { y: 34, opacity: 0.3, rotation: 18, transformOrigin: '50% 50%', duration: 4, ease: 'sine.in' });
+        gsap.to(body, { y: 34, opacity: 0.3, rotation: base + 18, transformOrigin: '50% 50%', duration: 4, ease: 'sine.in' });
         continue;
       }
       const dir = i++ % 2 ? 1 : -1;
       gsap.to(body, {
         y: -7,
-        rotation: 14 * dir,
+        rotation: base + 14 * dir,
         transformOrigin: '50% 50%',
         duration: 2.2 + (i % 3) * 0.5,
         delay: (i % 4) * 0.3,
@@ -146,6 +147,11 @@ export class Board {
   }
 
   // ---- hooks for cutscenes and the troller's panel -------------------------
+
+  /** The layer under the pieces where the finale's liquid is drawn. */
+  get liquidLayer(): SVGGElement {
+    return this.floodLayer;
+  }
 
   /** Board units per CSS pixel, and the board's place on the screen. */
   screenMetrics(): { rect: DOMRect; unitsPerPx: number } {
