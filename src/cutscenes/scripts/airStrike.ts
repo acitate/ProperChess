@@ -7,7 +7,7 @@ import { drawCrater, playExplosion, sprite } from '../../ui/sprites';
 import { center } from '../stage';
 import type { Stage } from '../stage';
 
-const PLANE_W = 170;
+const PLANE_W = 340;
 const PLANE_START = -300;
 const PLANE_END = 1000;
 const PLANE_TIME = 2.6;
@@ -23,13 +23,13 @@ export function airStrike(stage: Stage, p: CutsceneParamsMap['airStrike']): gsap
   tl.to(blink, { opacity: 0.6, duration: 0.25, repeat: 9, yoyo: true, ease: 'none' }, 0);
 
   const planeY = Math.max(-70, cy - 170);
-  const plane = sprite(fx, 'plane', { width: PLANE_W, height: 56, fill: '#56626b', label: 'PLANE' });
+  const plane = sprite(fx, 'plane', { width: PLANE_W, height: 112, fill: '#56626b', label: 'PLANE' });
   gsap.set(plane, { x: PLANE_START, y: planeY });
   tl.to(plane, { x: PLANE_END, duration: PLANE_TIME, ease: 'none' }, 0.5);
 
   // The bomb leaves when the plane's middle is above the target.
   const dropAt = 0.5 + (PLANE_TIME * (cx - PLANE_W / 2 - PLANE_START)) / (PLANE_END - PLANE_START);
-  const bomb = sprite(fx, 'bomb', { width: 22, height: 34, fill: '#222222', label: '' });
+  const bomb = sprite(fx, 'bomb', { width: 44, height: 68, fill: '#222222', label: '' });
   gsap.set(bomb, { x: cx - 11, y: planeY + 40, opacity: 0 });
   tl.set(bomb, { opacity: 1 }, dropAt);
   tl.call(() => playSfx('whistle'), [], dropAt);

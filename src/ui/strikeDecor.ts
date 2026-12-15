@@ -2,7 +2,7 @@ import type { Square } from '../shared/types';
 import { FILES, fileOf, rankOf } from '../shared/types';
 import type { ViewPiece } from '../shared/view';
 import { svgEl } from './dom';
-import { sprite } from './sprites';
+import { sprite, spriteArt } from './sprites';
 
 const SIGNS = ['8 SQUARES, 8 HOURS', 'WHY CAN ONLY BISHOPS GO DIAGONAL', 'WE ARE NOT EXPENDABLE'];
 const MONARCHY_SIGN = 'ABOLISH THE MONARCHY';
@@ -44,11 +44,9 @@ export function bannerRank(pieces: readonly ViewPiece[]): number {
 /** Costume of one striking pawn (inside its piece element, so it moves with it). */
 export function drawPawnDecor(pieceEl: SVGGElement, sign: string | undefined): SVGGElement {
   const g = svgEl('g', { class: 'strike-deco' }, pieceEl);
-  const hat = sprite(g, 'ushanka', { width: 40, height: 20, fill: '#5b3a24', label: '★', textColor: '#e23b2e' });
+  // const hat = sprite(g, 'ushanka', { x: 10 , width: 65, height: 45, fill: '#5b3a24', label: '★', textColor: '#e23b2e' });
+  const hat = spriteArt(g, 'ushanka', { x: -10 , width: 65, height: 45 }, []);
   hat.setAttribute('transform', 'translate(30 6)');
-  // A small raised fist.
-  svgEl('line', { x1: 70, y1: 58, x2: 80, y2: 36, stroke: '#1c1b19', 'stroke-width': 4 }, g);
-  svgEl('circle', { cx: 81, cy: 32, r: 7, fill: '#f1c27d', stroke: '#1c1b19', 'stroke-width': 2 }, g);
   if (sign) drawSign(g, sign);
   return g;
 }

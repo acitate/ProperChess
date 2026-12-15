@@ -16,7 +16,7 @@ export function horseRunsAway(stage: Stage, p: CutsceneParamsMap['horseRunsAway'
   const { x, y, cx, cy } = center(stage, p.square);
   const edge = nearestEdge(x);
 
-  const mouse = sprite(fx, 'mouse', { width: 34, height: 20, fill: '#9a9a9a', label: '', round: true });
+  const mouse = sprite(fx, 'mouse', { width: 44, height: 30, fill: '#9a9a9a', label: '', round: true });
   gsap.set(mouse, { x: edge, y: cy + 22 });
   tl.to(mouse, { x: cx - 17 + (edge < 0 ? -30 : 30), duration: 1.1, ease: 'power1.out' }, 0.2);
 

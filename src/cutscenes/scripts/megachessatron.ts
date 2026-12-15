@@ -57,7 +57,7 @@ export function megachessatron(stage: Stage, p: CutsceneParamsMap['megachessatro
   tl.to(mech, { scaleY: 1, scaleX: 1, duration: 0.5, ease: 'elastic.out(1, 0.4)' }, landAt + 0.08);
   tl.to(shadow, { opacity: 0, duration: 0.3 }, landAt + 0.2);
   dust(board.fx, tl, a.cx, a.y + 140, landAt);
-  playExplosion(tl, board.fx, a.cx, a.y + 120, 3 * SQ, landAt);
+  playExplosion(tl, board.fx, a.cx, a.y + 120, 7 * SQ, landAt);
   const screen = (board.el.closest('.game') as HTMLElement | null) ?? board.el;
   shake(tl, screen, landAt);
 

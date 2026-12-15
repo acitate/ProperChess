@@ -92,7 +92,7 @@ export class Effects {
 
   /** The strike is over: a pizza box slides onto the board. */
   private pizza(): void {
-    const box = sprite(this.board.fx, 'pizza-box', { width: 110, height: 90, fill: '#d9a441', label: 'PIZZA', textColor: '#5a2d0c' });
+    const box = sprite(this.board.fx, 'pizza-box', { width: 220, height: 180, fill: '#d9a441', label: 'PIZZA', textColor: '#5a2d0c' });
     gsap.set(box, { x: -160, y: 355 });
     gsap
       .timeline({ onComplete: () => box.remove() })

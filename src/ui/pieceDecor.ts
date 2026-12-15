@@ -30,7 +30,7 @@ function drawSpy(body: SVGGElement): void {
   for (const cx of [44, 56]) svgEl('circle', { cx, cy: 27, r: 5, fill: 'rgba(200,230,255,0.5)', stroke: '#111', 'stroke-width': 2 }, ph);
   svgEl('line', { x1: 49, y1: 27, x2: 51, y2: 27, stroke: '#111', 'stroke-width': 2 }, ph);
   svgEl('path', { d: 'M38 36 Q44 31 50 35 Q56 31 62 36 Q56 40 50 37 Q44 40 38 36 Z', fill: '#2b1a10' }, ph);
-  spriteArt(g, 'disguise', { width: 100, height: 100 }, [ph]);
+  spriteArt(g, 'disguise', { x: 20 , y: 8 , width: 65, height: 65 }, [ph]);
 }
 
 function drawSword(body: SVGGElement): void {
@@ -38,7 +38,7 @@ function drawSword(body: SVGGElement): void {
   const ph = svgEl('g', {}, g);
   svgEl('line', { x1: 70, y1: 62, x2: 88, y2: 14, stroke: '#c9ced6', 'stroke-width': 4, 'stroke-linecap': 'round' }, ph);
   svgEl('line', { x1: 64, y1: 54, x2: 80, y2: 60, stroke: '#7a5530', 'stroke-width': 4, 'stroke-linecap': 'round' }, ph);
-  spriteArt(g, 'sword', { width: 100, height: 100 }, [ph]);
+  spriteArt(g, 'sword', { x: 50 , y: 40 , width: 50, height: 50 }, [ph]);
 }
 
 function drawBadge(body: SVGGElement, badge: 'spy' | 'cardboard'): void {
@@ -58,7 +58,7 @@ export function drawMech(parent: SVGGElement): SVGGElement {
   for (const x of [-25, 75]) svgEl('rect', { x, y: 30, width: 50, height: 100, rx: 6, fill: '#565b63', stroke: '#111', 'stroke-width': 3 }, ph);
   const t = svgEl('text', { x: 50, y: 150 - 18, 'text-anchor': 'middle', 'font-size': 15, 'font-weight': 900, fill: '#ffd54a', 'letter-spacing': 1 }, ph);
   t.textContent = 'MEGACHESSATRON';
-  spriteArt(g, 'mech', { x: -50, y: -50, width: 200, height: 200 }, [ph]);
+  spriteArt(g, 'mech', { x: -110, y: -140, width: 300, height: 300 }, [ph]);
   return g;
 }
 

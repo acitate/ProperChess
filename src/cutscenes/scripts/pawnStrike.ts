@@ -9,7 +9,7 @@ import { center } from '../stage';
 import type { Stage } from '../stage';
 
 /**
- * Red pamphlets drift down onto White's pawns and a red crescent moon rises.
+ * Red pamphlets drift down onto White's pawns and a red sickle and hammer rises.
  * The pawns put on their costumes and the union banner unrolls behind them.
  */
 export function pawnStrike(stage: Stage, p: CutsceneParamsMap['pawnStrike']): gsap.core.Timeline {
@@ -19,7 +19,7 @@ export function pawnStrike(stage: Stage, p: CutsceneParamsMap['pawnStrike']): gs
 
   p.pawns.forEach((sq, i) => {
     const { cx, cy } = center(stage, sq);
-    for (let k = 0; k < 2; k++) {
+    for (let k = 0; k < 3; k++) {
       const leaf = sprite(fx, 'pamphlet', { width: 18, height: 24, fill: '#d63a2f', label: '' });
       const startX = cx - 9 + (k ? 30 : -30);
       gsap.set(leaf, { x: startX, y: -60, rotation: k ? 25 : -25, transformOrigin: '50% 50%' });
@@ -30,7 +30,7 @@ export function pawnStrike(stage: Stage, p: CutsceneParamsMap['pawnStrike']): gs
     }
   });
 
-  const moon = sprite(fx, 'moon', { width: 70, height: 70, fill: '#c0392b', label: '☾', round: true });
+  const moon = sprite(fx, 'moon', { width: 150, height: 150, fill: '#c0392b', label: '☾', round: true });
   gsap.set(moon, { x: 690, y: 120, opacity: 0 });
   tl.to(moon, { y: -85, opacity: 1, duration: 2.4, ease: 'power1.out' }, 0.3);
 
